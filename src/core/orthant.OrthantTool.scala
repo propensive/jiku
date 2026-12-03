@@ -204,6 +204,11 @@ object OrthantTool:
       ( t"strict", false, Nil,
         t"refuse while any document has stale, conflicting or untranslated lines" )
 
+  private val ChangesFlag =
+    Flag[Unit]
+      ( t"changes", false, Nil,
+        t"with --along, write at each value only the documents which differ from its parent's" )
+
   private val TakeFlag =
     Flag[Unit]
       ( t"checkout", false, List('c'),
@@ -381,6 +386,7 @@ object OrthantTool:
 
       case ExportCommand() :: rest =>
         val strict = StrictFlag().present
+        val changes = ChangesFlag().present
         val along = valued(AlongFlag, t"axis")
         val extra = surplus
 
@@ -391,8 +397,11 @@ object OrthantTool:
 
         execute:
           named match
-            case directory :: values => attempt(publish(directory, values, strict, along))
-            case _                   => usage(exportSynopsis)
+            case directory :: values if along.present || !changes =>
+              attempt(publish(directory, values, strict, along, changes))
+
+            case _ =>
+              usage(exportSynopsis)
 
       case ConfirmCommand() :: rest =>
         execute(attempt(confirm(operands(rest).map(_()))))
@@ -671,10 +680,16 @@ object OrthantTool:
 
     case t"export" =>
       List
-        ( t"orthant export <directory> [<value>…] [--strict]",
+        ( t"orthant export <directory> [<value>…] [--along <axis> [--changes]] [--strict]",
           t"",
           t"Writes the plain documents at a point beneath a directory. --strict refuses while",
-          t"any of them has stale, conflicting or untranslated lines." )
+          t"any of them has stale, conflicting or untranslated lines.",
+          t"",
+          t"With --along, the documents at every value of that axis are written, each value's",
+          t"in a directory of its name, and how many of them want attention there is said.",
+          t"With --changes, a value's directory has only the documents which differ from those",
+          t"at its parent on the axis, and each document its parent has and it has not is",
+          t"listed as removed; the root value's directory has them all." )
 
     case t"check" =>
       List
@@ -1118,13 +1133,18 @@ object OrthantTool:
       Exit.Ok
 
   private val exportSynopsis: Text =
-    t"orthant export <directory> [<value>…] [--along <axis>] [--strict]"
+    t"orthant export <directory> [<value>…] [--along <axis> [--changes]] [--strict]"
 
   // With `along`, the documents at every value of that axis, the other axes as at the point,
   // each value's in a directory of its name: one store serves them all, so what a value
-  // inherits is derived once, and not again for each value which inherits it.
+  // inherits is derived once, and not again for each value which inherits it. With `changes`
+  // as well, only the documents which differ from those at the value's parent are written.
   private def publish
-    ( directory: Text, values: List[Text], strict: Boolean, along: Optional[Text] = Unset )
+    ( directory: Text,
+      values:    List[Text],
+      strict:    Boolean,
+      along:     Optional[Text] = Unset,
+      changes:   Boolean        = false )
     ( using Cli, Stdio, Monitor )
   :   Raising[Exit] =
 
@@ -1140,9 +1160,19 @@ object OrthantTool:
         val points = Worktree.along(store, point, name)
         store.prepare(points.map(_(1)))
 
-        Worktree.publish(store, points, target, strict).each: (value, count) =>
-          val folder = t"$directory/${Store.folded(value)}"
-          Out.println(t"Exported ${documents(count)} at $value to $folder")
+        Worktree.publish(store, point, name, target, strict, changes).each: published =>
+          val folder = t"$directory/${Store.folded(published.value)}"
+
+          if changes then published.removed.each: document =>
+            Out.println(t"  removed  ${published.value}  $document")
+
+          val wanting =
+            if published.wanting == 0 then t""
+            else if published.wanting == 1 then t"; 1 document wants attention there"
+            else t"; ${published.wanting} documents want attention there"
+
+          val count = documents(published.count)
+          Out.println(t"Exported $count at ${published.value} to $folder$wanting")
 
     Exit.Ok
 

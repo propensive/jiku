@@ -180,13 +180,19 @@ object Sourcing:
     else store.inscribe()
 
   // A repository on disk. What is read of it is kept: the entries of each tree, the tree of
-  // each commit, and the parents and the generation of each commit of the history which an
-  // ancestry question reads.
+  // each commit, the content of each blob, and the parents and the generation of each commit of
+  // the history which an ancestry question reads.
   class Repository(directory: Text) extends Upstream:
     private val roots = scala.collection.concurrent.TrieMap[Text, Text]()
 
     private val trees =
       scala.collection.concurrent.TrieMap[Text, List[(Text, Text, Perusable.Kind)]]()
+
+    // The content of each blob which has been read, by its hash. A file which no commit changes
+    // is one blob at every commit, and a store which is read again reads the same blobs; each
+    // is kept only for as long as the memory it takes is not wanted for anything else.
+    private val blobs =
+      scala.collection.concurrent.TrieMap[Text, java.lang.ref.SoftReference[Data]]()
 
     // The parents of each commit which has been read, and its generation: one more than the
     // greatest of its parents', so that no commit is an ancestor of one whose generation is
@@ -261,9 +267,17 @@ object Sourcing:
 
     def blob(commit: Text, path: Text): Optional[Data] raises Store.Error =
       find(commit, path).let: (hash, kind) =>
-        if kind != Perusable.Kind.File then Unset else reading:
-          directory.as[Path on Local].open[Git.Repo](): repository ?=>
-            repository.blobAt(Git.Hash.unsafe(hash))
+        if kind != Perusable.Kind.File then Unset else
+          val kept: Optional[Data] =
+            blobs.get(hash).map { reference => Optional(reference.get) }.getOrElse(Unset)
+
+          kept.or:
+            val found: Data = reading:
+              directory.as[Path on Local].open[Git.Repo](): repository ?=>
+                repository.blobAt(Git.Hash.unsafe(hash))
+
+            blobs(hash) = java.lang.ref.SoftReference(found)
+            found
 
     // Whether `upper` is `lower` or an ancestor of it. The history beneath a commit is read
     // once, to give each commit in it a generation; a question is then answered from the

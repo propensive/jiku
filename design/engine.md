@@ -256,7 +256,13 @@ is best done there: only the rest is the point's own.
 - An export along an axis writes the documents at every value of that axis, the other axes as
   at the point, each value's in a directory of its name. One store serves them all, so what the
   values inherit from each other is derived once: a chain of values costs what its last value
-  does, and not that for each of them. A strict one writes nothing if any of them has work.
+  does, and not that for each of them. A strict one writes nothing if any of them has work;
+  one which is not says, for each value, how many documents have work there. The values are
+  looked at parent-first, and a document whose lines are its parent's has its parent's text, so
+  each different content is made into text once. With `--changes`, a value's directory has
+  only the documents which differ from those at its parent on the axis (the root's has them
+  all), and a document the parent has and the value has not is listed as removed: the export
+  then costs what differs, and not the number of values times the number of documents.
 
 A stale passage is reported by its line in the working tree, in whatever mode that is shown,
 at the point checked out, and by its line in the plain document elsewhere.

@@ -18,7 +18,7 @@
                                                                                                   */
 package orthant
 
-import proscenium.{List, Nil, `::`}
+import proscenium.{List, Nil, Map, `::`}
 import soundness.*
 import soundness.codepages.utf8Codepage
 import soundness.dysasymptotics.linearSize
@@ -645,18 +645,101 @@ object Worktree:
     val found = store.space.axes.filter(_.name == axis).head.or(abort(unknown))
     found.values.map: value => (value.name, point.move(found, value.name))
 
-  // Writes every document at each of the points given, those of each beneath the directory of
-  // its value's name within `directory`, and gives their number for each value. If `strict` is
-  // set, nothing is written while any document wants attention at any of the points.
-  def publish(store: Workspace, points: List[(Text, Point)], directory: Text, strict: Boolean)
-  :   List[(Text, Int)] raises Store.Error =
+  // What an export along an axis did at one of its values: how many documents it wrote there,
+  // the documents which the value's parent has and it has not, and how many of the documents
+  // there want attention.
+  case class Published(value: Text, count: Int, removed: List[Text], wanting: Int)
+
+  private def deposit[target: Depositable](directory: target, document: Text, data: Data)
+  :   Unit raises Store.Error =
+
+    target.deposit(directory, document, data)
+
+  // Writes every document at each value of an axis, the other axes as at `point`, those of each
+  // value beneath the directory of its name within `directory`, and says what was done at each.
+  // If `strict` is set, nothing is written while any document wants attention at any of the
+  // values. If `changes` is set, a value's directory has only the documents whose content is
+  // not that which its parent on the axis has, so the root's has them all, and each of the
+  // others what its value does there; a value at which nothing differs has no directory.
+  //
+  // A value is looked at after its parent, and the text of a document whose lines are its
+  // parent's is the parent's: most documents are the same at most values, and each different
+  // content is made into text once.
+  def publish
+    ( store:     Workspace,
+      point:     Point,
+      axis:      Text,
+      directory: Text,
+      strict:    Boolean,
+      changes:   Boolean = false )
+  :   List[Published] raises Store.Error =
+
+    val unknown = Store.Error(Store.Reason.Unknown(axis))
+    val found = store.space.axes.filter(_.name == axis).head.or(abort(unknown))
+    val points = along(store, point, axis)
+
+    def wanting(point: Point): Int =
+      store.documents.count: document => store.work(document, point).wanting
 
     if strict then points.each: (value, point) =>
-      val wanting = store.documents.count: document => store.work(document, point).wanting
-      if wanting > 0 then abort(Store.Error(Store.Reason.Wanting(wanting, store.name(point))))
+      val count = wanting(point)
+      if count > 0 then abort(Store.Error(Store.Reason.Wanting(count, store.name(point))))
+
+    // What a value has of each document: its lines, their text, and whether the lines are
+    // other than those its parent has.
+    type Held = Map[Text, (List[Text], Data, Boolean)]
+
+    val places: Map[Text, Point] = Map.from(points.stdlib)
+
+    val parents: Map[Text, Text] = found.values.fold(Map[Text, Text]()): (parents, value) =>
+      value.parent.lay(parents)(parents.define(value.name, _))
+
+    val beneath: Map[Text, List[Text]] =
+      found.values.reverse.fold(Map[Text, List[Text]]()): (beneath, value) =>
+        value.parent.lay(beneath): parent =>
+          beneath.define(parent, value.name :: beneath.at(parent).or(Nil))
+
+    def hold(value: Text, above: Optional[Held]): Held =
+      places.at(value).lay(Map[Text, (List[Text], Data, Boolean)]()): point =>
+        store.documents.fold(Map[Text, (List[Text], Data, Boolean)]()): (held, document) =>
+          store.content(document, point).lay(held): lines =>
+            val same: Optional[Data] = above.let(_.at(document)).let: (former, data, _) =>
+              if former == lines then data else Unset
+
+            val data: Data = same.or(utf8Codepage.encoded(Store.text(lines)))
+            held.define(document, (lines, data, same.absent))
+
+    // Each value after its parent, from the root.
+    @scala.annotation.tailrec
+    def walk(todo: List[(Text, Optional[Held])], done: Map[Text, Held]): Map[Text, Held] =
+      todo match
+        case (value, above) :: rest =>
+          val mine = hold(value, above)
+          val below = beneath.at(value).or(Nil).map: child => (child, mine: Optional[Held])
+          walk(below + rest, done.define(value, mine))
+
+        case _ =>
+          done
+
+    val held = walk(List((found.root, Unset)), Map[Text, Held]())
 
     points.map: (value, point) =>
-      (value, store.publish(point, Disk.path(t"$directory/${Store.folded(value)}"), strict))
+      val target = Disk.path(t"$directory/${Store.folded(value)}")
+      val mine: Held = held.at(value).or(Map[Text, (List[Text], Data, Boolean)]())
+
+      val above: Held =
+        parents.at(value).let(held.at(_)).or(Map[Text, (List[Text], Data, Boolean)]())
+
+      val written = store.documents.filter: document =>
+        mine.at(document).lay(false): (_, _, fresh) => fresh || !changes
+
+      written.each: document =>
+        mine.at(document).let: (_, data, _) => deposit(target, document, data)
+
+      val removed = store.documents.filter: document =>
+        above.defines(document) && !mine.defines(document)
+
+      Published(value, written.size, removed, wanting(point))
 
   private def key(placement: Placement): (Point, List[Text]) =
     (placement.origin, placement.hunk.lines)
