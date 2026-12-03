@@ -2744,13 +2744,66 @@ object Tests extends Suite(m"Orthant tests"):
         val made = fixture()
         val store = patch(made)
         val out = t"${store.root}/../out"
-        val points = Worktree.along(store, store.space.root, t"patch")
-        val counts = Worktree.publish(store, points, out, false)
+        val found = Worktree.publish(store, store.space.root, t"patch", out, false)
+        val counts = found.map: published => (published.value, published.count)
         val none = Disk.read(t"$out/none/Main.scala")
         val one = Disk.read(t"$out/one/Main.scala")
         (counts, none, one, code(Worktree.along(store, store.space.root, t"nothing")))
 
       . assert(_ == (List((t"none", 1), (t"one", 1)), first, patched, t"↯/o.2.8"))
+
+      test(m"An export of the changes along an axis writes what differs from the value before"):
+        val made = fixture()
+
+        // A document of the patch's own, which the value after it takes away again.
+        def extra(store: Workspace, value: Text, content: Optional[Text]): Workspace =
+          val (seen, point) = Sourcing.locate(store, store.space.root, List(value))
+          Worktree.checkout(seen, point, true)
+          val file = t"${seen.tree}/Extra.scala"
+
+          content.lay(java.nio.file.Files.delete(java.nio.file.Paths.get(file.s))):
+            write(file, _)
+
+          Worktree.checkin(seen, List(t"Extra.scala"), true, false)
+          Sourcing.viewing(Workspace.open(store.root))
+
+        val added = extra(patch(made), t"one", t"object Extra\n")
+        val store = extra(added.value(t"patch", t"two", t"one"), t"two", Unset)
+        val out = t"${store.root}/../changes"
+        val whole = t"${store.root}/../whole"
+        val changes = Worktree.publish(store, store.space.root, t"patch", out, false, true)
+        val all = Worktree.publish(store, store.space.root, t"patch", whole, false)
+
+        ( changes.map { published => (published.value, published.count, published.removed) },
+          all.map { published => (published.value, published.count, published.removed) },
+          Disk.read(t"$out/none/Main.scala"), Disk.read(t"$out/one/Main.scala"),
+          Disk.read(t"$out/one/Extra.scala"), Disk.exists(t"$out/two"),
+          Disk.read(t"$whole/two/Main.scala"), Disk.exists(t"$whole/two/Extra.scala") )
+
+      . assert:
+          _ ==
+            ( List((t"none", 1, Nil), (t"one", 2, Nil), (t"two", 0, List(t"Extra.scala"))),
+              List((t"none", 1, Nil), (t"one", 2, Nil), (t"two", 1, List(t"Extra.scala"))),
+              first, patched, t"object Extra\n", false, patched, false )
+
+      test(m"An export along an axis says how many documents want attention at each value"):
+        val made = fixture()
+        val store = patch(made)
+
+        // The last commit has taken the document away, so the patch's hunks have no place.
+        val last = made.commits.last.or(t"")
+        val (seen, point) = Sourcing.locate(store, store.space.root, List(last))
+        val out = t"${store.root}/../wanting"
+        val found = Worktree.publish(seen, point, t"patch", out, false)
+
+        val strict =
+          code(Worktree.publish(seen, point, t"patch", t"${store.root}/../strict", true))
+
+        ( found.map { published => (published.value, published.wanting) },
+          found.map { published => seen.work(seen.locate(point, List(published.value))).wanting },
+          strict, Disk.exists(t"${store.root}/../strict") )
+
+      . assert(_ == (List((t"none", 0), (t"one", 1)), List(false, true), t"↯/o.4.11", false))
 
       test(m"A store which is kept is read again only when a file of it has changed"):
         val made = fixture()
