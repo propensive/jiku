@@ -756,6 +756,38 @@ object Tests extends Suite(m"Jiku tests"):
 
       . assert(_ == made.folios.at(de3))
 
+      // An older translation of the second of two lines, and a newer one of both as one passage.
+      val pair = List(title, t"", palette, more)
+      val older = List(titel, t"", palette, t"Vier Farben mehr.")
+      val newer = List(titel, t"", palette3, weitere)
+
+      val partial =
+        Dossier(space)
+        . checkin(at(t"en", t"v1"), pair)
+        . checkin(at(t"de", t"v1"), older)
+        . checkin(at(t"de", t"v2"), newer)
+
+      val revised = partial.checkin(at(t"en", t"v3"), List(title, t"", palette2, more))
+
+      test(m"The newer translation is one passage over the older one"):
+        (partial.content(de3), partial.hunks(at(t"de", t"v2")).map(_.replaced))
+
+      . assert(_ == (newer, List(List(palette, more))))
+
+      test(m"An older translation of part of a passage does not show when the passage is stale"):
+        (revised.content(de3), stale(revised, de3), revised.pending(de3))
+
+      . assert(_ == (newer, 1, Nil))
+
+      test(m"A translation of the whole passage, at the earlier release, is shown once fresh"):
+        val again = List(titel, t"", t"Die Farben.", t"Noch vier.")
+
+        revised.checkin(at(t"en", t"v1"), List(title, t"", palette2, more))
+        . checkin(at(t"de", t"v1"), again)
+        . content(de3)
+
+      . assert(_ == List(titel, t"", t"Die Farben.", t"Noch vier."))
+
     suite(m"A sourced axis"):
       val patch = Axis(t"patch", List(Value(t"none"), Value(t"one", t"none")))
 
@@ -2937,7 +2969,7 @@ object Tests extends Suite(m"Jiku tests"):
       test(m"Runs of random check-ins store and derive what they did before"):
         Digests.first(200)
 
-      . assert(_ == 1095297091)
+      . assert(_ == -254034780)
 
       List.range(1, 41).each: seed =>
         test(m"A run of random check-ins keeps every invariant (seed $seed)"):

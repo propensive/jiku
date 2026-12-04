@@ -76,6 +76,13 @@ flagged as a **conflict** if their lines differ. A hunk is accepted if it overla
 already accepted. Two insertions at the same place overlap, as does an insertion strictly within
 the lines another hunk replaces.
 
+One fresh hunk does not beat a stale one: a hunk from a point above the stale hunk's, which
+replaces some of the lines the stale one does and not all of them. It is an older translation
+of part of the passage. The passage hid it while it was fresh, and hides it still when it is
+stale: a stale hunk takes the place of every such hunk already accepted, if those are all it
+overlaps. A fresh hunk which replaces all the lines of the stale one translates them as they
+are now, and is shown.
+
 ## Storing
 
 To make a point's content some new lines, the content as it is rendered is diffed against them.
@@ -407,9 +414,6 @@ Two details of the invariants as tested:
 
 - Finding a new place for a hunk whose lines were deleted and written again elsewhere: it is
   dropped, and the lines show as the storage parent has them.
-- A passage which a change makes stale, where a less specific hunk translates part of its lines
-  and is still fresh: fresh beats stale, so the older translation shows over part of the
-  passage, and storing the passage at the point, stale, cannot prevent it.
 - Keeping an author's hunk boundaries from an indirect check-in; boundaries come from the diff,
   which pairs paragraphs where blank lines align.
 - Views against a point other than the storage parent.

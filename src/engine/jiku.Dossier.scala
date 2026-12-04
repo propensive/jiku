@@ -205,6 +205,36 @@ case class Dossier
 
       best.let(_(1))
 
+    // Every accepted placement which a candidate overlaps.
+    def rivals(candidate: Placement): scala.List[Placement] =
+      val start = Integer.valueOf(candidate.start)
+      val end = Integer.valueOf(candidate.end)
+      val found = scala.collection.mutable.ListBuffer[Placement]()
+      def offer(pair: (Int, Placement) | Null): Unit =
+        if pair != null && pair.nn(1).overlaps(candidate) then found += pair.nn(1)
+
+      Optional(spans.lowerEntry(start)).let { entry => offer(entry.getValue) }
+
+      if candidate.start == candidate.end then offer(points.get(start)) else
+        spans.subMap(start, true, end, false).nn.values.nn.forEach(offer(_))
+        points.subMap(start, false, end, false).nn.values.nn.forEach(offer(_))
+
+      found.toList
+
+    // A fresh hunk from a point above a stale one's, which replaces some of the lines the stale
+    // one does and not all of them, is an older translation of part of a passage: it was hidden
+    // by the passage before the passage was stale, and is hidden by it still. One which replaces
+    // all of them translates the lines as they now are, and is shown.
+    def displaces(stale: Placement, fresh: Placement): Boolean =
+      !stale.fresh && fresh.fresh && fresh.origin != stale.origin &&
+        space.below(stale.origin, fresh.origin) &&
+        !(fresh.start <= stale.start && stale.end <= fresh.end &&
+            (stale.start == stale.end || fresh.start < fresh.end))
+
+    def remove(placement: Placement): Unit =
+      if placement.start == placement.end then points.remove(Integer.valueOf(placement.start))
+      else spans.remove(Integer.valueOf(placement.start))
+
     // Each candidate is accepted unless it has a rival, with which it may conflict.
     @tailrec
     def accept
@@ -216,6 +246,14 @@ case class Dossier
 
       if todo.isEmpty then (accepted, conflicts) else
         val candidate = todo.head
+
+        val hidden: scala.List[Placement] =
+          if candidate.fresh then scala.Nil else
+            val found = rivals(candidate)
+            if found.forall(displaces(candidate, _)) then found else scala.Nil
+
+        hidden.foreach(remove(_))
+        val standing = if hidden.isEmpty then accepted else accepted.filterNot(hidden.contains(_))
 
         rival(candidate) match
           case rival: Placement =>
@@ -231,7 +269,7 @@ case class Dossier
             then points.put(Integer.valueOf(candidate.start), (number + 1, candidate))
             else spans.put(Integer.valueOf(candidate.start), (number + 1, candidate))
 
-            accept(todo.tail, candidate :: accepted, conflicts, number + 1)
+            accept(todo.tail, candidate :: standing, conflicts, number + 1)
 
     val (accepted, conflicts) = accept(ranked.stdlib, scala.Nil, scala.Nil, 0)
 
