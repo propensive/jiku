@@ -680,7 +680,7 @@ case class Dossier
     val below = every.filter: other => other != point && space.below(other, point)
 
     val result = below.fold(store(point, lines)): (dossier, other) =>
-      val followed = dossier.follow(this, other)
+      val followed = dossier.follow(this, other).carry(this, other)
 
       if scope(other) || followed.content(other) == content(other) then followed
       else followed.store(other, content(other))
@@ -734,3 +734,71 @@ case class Dossier
 
         case _ =>
           this
+
+  // This dossier, in which each passage at `point` which its storage parent's change makes stale
+  // shows what it showed in `former`. Hunks inherited from other points are each carried from
+  // the content they were written against, and not from what the point last showed, so a hunk
+  // which was losing to another may win once both are stale, and show an older translation, or
+  // lines of the reference it was widened to take in. Where that would be so, the stale
+  // passage, carried from what the point showed, is stored at the point; being the most
+  // specific, it is shown in place of the other. A fresh hunk is shown over it, as over any
+  // stale one, so a translation which comes to apply is not hidden.
+  private def carry(former: Dossier, point: Point): Dossier raises Axis.Error =
+    space.storageAxis(point).lay(this): axis =>
+      space.storageParent(point).lay(this): parent =>
+        val stored: Optional[List[Sealed]] =
+          folios.at(point) match
+            case Folio.Base(_) | Folio.Absent(_) => Unset
+            case Folio.Delta(_, hunks)           => hunks
+            case _                               => Nil
+
+        stored.lay(this): stored =>
+          former.rendition(parent).let(_.content).lay(this): old =>
+            rendition(parent).let(_.content).lay(this): next =>
+              former.rendition(point).lay(this): shown =>
+                if old.lines == next.lines || shown.reference != old.lines then this else
+                  val placed: List[(Int, Hunk)] = shown.placements.map: placement =>
+                    (placement.start, Inscription.anchor(placement.hunk, placement.start, old))
+
+                  // The passages which were shown, and are stale now.
+                  val stale: List[Placement] = Rebase(placed, old, next).sweep:
+                    case Rebase.Outcome.Stale(start, end, hunk) =>
+                      place(start, end, hunk, point, false, axis)
+
+                  def same(one: Placement, other: Placement): Boolean =
+                    one.start == other.start && one.end == other.end && one.lines == other.lines &&
+                      one.fresh == other.fresh
+
+                  def missing(dossier: Dossier): List[Placement] =
+                    val showing = dossier.rendition(point).let(_.placements).or(Nil)
+
+                    stale.filter: passage =>
+                      !showing.exists { placement => same(placement, passage) } &&
+                        !showing.exists { placement => placement.fresh && placement.overlaps(passage) }
+
+                  val lost = missing(this)
+
+                  if lost.nil then this else
+                    val added = lost.map: passage =>
+                      Inscription.anchor(passage.hunk, passage.start, next).seal
+
+                    // A passage was carried from what the point showed, own hunks and all, so
+                    // it takes the place of any hunk stored at the point which it overlaps.
+                    val kept: List[(Int, Sealed)] =
+                      stored.map { hunk => (Rebase.locate(hunk, next), hunk) }.filter: (start, hunk) =>
+                        start < 0 || !lost.exists: passage =>
+                          passage.overlaps(Placement(start, start + hunk.replaced, Hunk(Nil, Nil),
+                              point, true, Nil))
+
+                    // In the order of their places, as a check-in writes them.
+                    val ordered = (kept.map(_(1)) + added).order: hunk =>
+                      val start = Rebase.locate(hunk, next)
+                      start*2 + (if hunk.insertion then 0 else 1)
+
+                    // Whatever is still lost was lost already.
+                    val pinned = retain(point, Folio.Delta(axis.name, ordered))
+                    val left = missing(pinned)
+
+                    if left.size < lost.size && !left.exists { passage => !lost.exists(_ == passage) }
+                    then pinned
+                    else this

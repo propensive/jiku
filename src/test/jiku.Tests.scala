@@ -682,6 +682,80 @@ object Tests extends Suite(m"Jiku tests"):
 
         . assert(_ == t"↯/j.4.9")
 
+    suite(m"A translation through a change to its reference"):
+      val language =
+        Axis
+          ( t"language",
+            List(Value(t"en"), Value(t"de", t"en", translation = true)) )
+
+      val release =
+        Axis(t"release", List(Value(t"v1"), Value(t"v2", t"v1"), Value(t"v3", t"v2")))
+
+      val space = Space(List(language, release))
+
+      def at(language: Text, release: Text): Point =
+        space.point(t"language" -> language, t"release" -> release)
+
+      def stale(dossier: Dossier, point: Point): Int =
+        dossier.rendition(point).let(_.issues).or(Nil).count:
+          case Issue.Stale(_) => true
+          case _              => false
+
+      val title = t"Colours"
+      val date = t"The date format."
+      val date2 = t"The date formatter."
+      val palette = t"The colours it paints with."
+      val palette2 = t"The colors it paints with."
+      val more = t"Four further colours."
+      val titel = t"Farben"
+      val datum2 = t"Der Datumsformatierer."
+      val palette3 = t"Die Farben, mit denen es malt."
+      val weitere = t"Vier weitere Farben."
+
+      // The English as released at each value, and the German as translated at the first two.
+      val v1 = List(title, t"", date, t"", palette, more)
+      val v2 = List(title, t"", date2, t"", palette, more)
+      val v3 = List(title, t"", palette, more)
+      val de1 = List(titel, t"", t"Das Datumsformat.", t"", palette3, weitere)
+      val de2 = List(titel, t"", datum2, t"", palette3, weitere)
+
+      val made =
+        Dossier(space)
+        . checkin(at(t"en", t"v1"), v1)
+        . checkin(at(t"de", t"v1"), de1)
+        . checkin(at(t"en", t"v2"), v2)
+        . checkin(at(t"de", t"v2"), de2)
+        . checkin(at(t"en", t"v3"), v3)
+
+      val de3 = at(t"de", t"v3")
+      val edited = made.checkin(at(t"en", t"v3"), List(title, t"", palette2, more))
+
+      test(m"A translation of deleted lines goes with them"):
+        (made.content(de3), stale(made, de3))
+
+      . assert(_ == (List(titel, t"", palette3, weitere), 0))
+
+      test(m"An edit beside lines deleted earlier changes no translation"):
+        edited.content(de3)
+
+      . assert(_ == made.content(de3))
+
+      test(m"The passage whose source changed is stale, and nothing more is to be translated"):
+        (stale(edited, de3), edited.pending(de3))
+
+      . assert(_ == (1, made.pending(de3)))
+
+      test(m"The earlier releases of the translation are untouched"):
+        (edited.folios.at(at(t"de", t"v1")), edited.folios.at(at(t"de", t"v2")))
+
+      . assert(_ == (made.folios.at(at(t"de", t"v1")), made.folios.at(at(t"de", t"v2"))))
+
+      test(m"An edit which meets no deleted lines stores nothing at the translation"):
+        made.checkin(at(t"en", t"v3"), List(title, t"", palette, t"Four colours."))
+        . folios.at(de3)
+
+      . assert(_ == made.folios.at(de3))
+
     suite(m"A sourced axis"):
       val patch = Axis(t"patch", List(Value(t"none"), Value(t"one", t"none")))
 
@@ -2863,7 +2937,7 @@ object Tests extends Suite(m"Jiku tests"):
       test(m"Runs of random check-ins store and derive what they did before"):
         Digests.first(200)
 
-      . assert(_ == -908961709)
+      . assert(_ == 1095297091)
 
       List.range(1, 41).each: seed =>
         test(m"A run of random check-ins keeps every invariant (seed $seed)"):

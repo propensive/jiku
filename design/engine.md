@@ -97,7 +97,14 @@ A check-in has a storing point and a **scope**: the points whose content may cha
 1. Record the content of every point below the storing point.
 2. Store the new content at the storing point.
 3. Visit the other points below it, parents first. Where a storage parent's content changed,
-   re-base the hunks stored there; a hunk whose lines were deleted is dropped.
+   re-base the hunks stored there; a hunk whose lines were deleted is dropped. Then carry the
+   passages the point showed, inherited ones too, from the old content to the new. Each one the
+   change makes stale must show what it showed before. An inherited hunk is carried from the
+   content it was written against, not from what the point showed. So a hunk which was losing,
+   or which was an orphan until a change beside its deleted lines joined them into one changed
+   region, can win once both are stale, and show an older translation or the reference's lines
+   it was widened to take in. Where that would happen, the stale passage is stored at the point,
+   in place of the point's own hunks which it overlaps, and as the most specific it is shown.
 4. **Pin** any point outside the scope whose content changed, by storing its old content there.
 5. Verify that the checked-out point's content is the new content, that nothing outside the
    scope changed, and that every stored hunk locates exactly once. If not, refuse.
@@ -400,6 +407,9 @@ Two details of the invariants as tested:
 
 - Finding a new place for a hunk whose lines were deleted and written again elsewhere: it is
   dropped, and the lines show as the storage parent has them.
+- A passage which a change makes stale, where a less specific hunk translates part of its lines
+  and is still fresh: fresh beats stale, so the older translation shows over part of the
+  passage, and storing the passage at the point, stale, cannot prevent it.
 - Keeping an author's hunk boundaries from an indirect check-in; boundaries come from the diff,
   which pairs paragraphs where blank lines align.
 - Views against a point other than the storage parent.
