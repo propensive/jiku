@@ -1,14 +1,14 @@
 tel 1.0 propensive.dev/bolt
 
-# Bolt codes of Orthant: `subdivision 4` / `error 1` is ↯/o.4.1. A subdivision is a part of what
-# Orthant does, in the order `design/engine.md` sets them out; an error takes the next free number
+# Bolt codes of Jiku: `subdivision 4` / `error 1` is ↯/j.4.1. A subdivision is a part of what
+# Jiku does, in the order `design/engine.md` sets them out; an error takes the next free number
 # of its subdivision.
 #
-# This is the record of the letter `o` which the index of bolt codes, `projects.tel` in
+# This is the record of the letter `j` which the index of bolt codes, `projects.tel` in
 # propensive/bolt, names; its schema is `bolt.tel` there. A code, once assigned, is permanent: a
 # number is never reused, and one which is withdrawn stays, marked `retired`.
 
-project o orthant
+project j jiku
 
   subdivision 1
     summary  the store format

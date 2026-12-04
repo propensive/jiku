@@ -1,8 +1,8 @@
-# Orthant Store Specification Draft
+# Jiku Store Specification Draft
 
 ## Abstract
 
-An Orthant **store** holds line-based documents which exist in many versions along independent
+A Jiku **store** holds line-based documents which exist in many versions along independent
 **axes**, such as language, release and edition. Each axis is a tree of **values**; a **point**
 takes one value from each axis; and every document has, at each point, a **content** — a list of
 lines — or is absent there. The store does not hold each content in full: a point's content
@@ -25,14 +25,14 @@ The design of the store is motivated by the following goals:
 - **Derivation without judgement.** The content at a point is a function of the store. Where
   stored changes no longer fit the lines they were written against, or disagree, the rules still
   give one content, and report what wants attention beside it.
-- **Reading without the tool.** A store is written only by the `orthant` tool, but may be read
+- **Reading without the tool.** A store is written only by the `jiku` tool, but may be read
   by anything. Reading needs no state outside the store, and changes nothing in it. A store
   one of whose axes has a source is the one exception: it is read together with the commits of
   a git repository, which never change.
 
 ## 1. Status
 
-This document is a draft specification of version 2 of the Orthant store format.
+This document is a draft specification of version 2 of the Jiku store format.
 
 It specifies reading. How a store is changed — how an edit is checked in, how stored changes
 follow the content beneath them, how an axis follows a git repository — is described in
@@ -59,7 +59,7 @@ Sections marked *(Informative)* are not normative.
 
 ## 3. Overview
 
-A store is a directory named `.orthant`. It holds a configuration, which names the axes and
+A store is a directory named `.jiku`. It holds a configuration, which names the axes and
 their values, and a set of **records**, each of which is one file and says something about one
 document at one point:
 
@@ -133,7 +133,7 @@ filesystem, from a tree object of a git repository, or from anywhere else which 
 directories with named entries and files with bytes.
 
 Every file of a store MUST be well-formed UTF-8, with no byte order mark. A file which a reader
-cannot read, or which is not well-formed UTF-8, is **↯/o.4.5**.
+cannot read, or which is not well-formed UTF-8, is **↯/j.4.5**.
 
 The **lines of a file** are found by cutting its text at every `U+000A`; if the last piece is
 empty, it is discarded. So each line of a file ends with a line feed; a file whose last line has
@@ -144,7 +144,7 @@ feed is the last code point of its line.
 The **text of a content** is each of its lines followed by `U+000A`, in order. It is how a
 content is given as bytes.
 
-An entry of a directory whose name begins with `.` is **hidden**. Within `.orthant/data/`
+An entry of a directory whose name begins with `.` is **hidden**. Within `.jiku/data/`
 (§6), a reader MUST ignore hidden entries, at every depth, and MUST ignore entries which are
 neither directories nor regular files. A store SHOULD NOT contain symbolic links.
 
@@ -153,25 +153,25 @@ neither directories nor regular files. A store SHOULD NOT contain symbolic links
 ### 6.1 Directory Structure
 
 ```
-.orthant/config.tel                     the configuration (§7)
-.orthant/data/<point>/_/<path>          a base record (§8.1)
-.orthant/data/<point>/_/<path>.delta    a delta or absent record (§8.2)
-.orthant/.gitattributes                 `* -text`: git is not to alter line endings
-.orthant/.gitignore                     `/work/`
-.orthant/work/                          the state of a working tree (§15); not part of the store
+.jiku/config.tel                     the configuration (§7)
+.jiku/data/<point>/_/<path>          a base record (§8.1)
+.jiku/data/<point>/_/<path>.delta    a delta or absent record (§8.2)
+.jiku/.gitattributes                 `* -text`: git is not to alter line endings
+.jiku/.gitignore                     `/work/`
+.jiku/work/                          the state of a working tree (§15); not part of the store
 ```
 
 Here `<point>` is a directory for each of the point's values which is not a root, one within
-another (§6.3); for the root point it is nothing, and the records are in `.orthant/data/_/`.
+another (§6.3); for the root point it is nothing, and the records are in `.jiku/data/_/`.
 
-The directory which contains `.orthant` is the store's **home**. A directory has a store if it
-contains `.orthant/config.tel`.
+The directory which contains `.jiku` is the store's **home**. A directory has a store if it
+contains `.jiku/config.tel`.
 
-`.orthant/data/` is the **point directory** of the root point, and MAY be missing if the store
+`.jiku/data/` is the **point directory** of the root point, and MAY be missing if the store
 holds no record. Within it, one inside another, are the point directories of the other points
 at which the store holds a record (§6.3). A reader MUST ignore an entry of a point directory
-which is not a directory, MUST ignore `.orthant/work/` when deriving content, and MUST ignore
-every other entry of `.orthant/` which this section does not name.
+which is not a directory, MUST ignore `.jiku/work/` when deriving content, and MUST ignore
+every other entry of `.jiku/` which this section does not name.
 
 ### 6.2 Names
 
@@ -187,7 +187,7 @@ digit       ::= "0" | … | "9" ;
 
 Neither may be `root`. The names of the axes of a store MUST differ from one another, as MUST
 the names of all the values of all its axes: no two values of a store have one name, whether
-they are of one axis or of two (**↯/o.5.1**). A value's name therefore says which axis it is
+they are of one axis or of two (**↯/j.5.1**). A value's name therefore says which axis it is
 of. Names are compared as sequences of code points: `FR` and `fr` are different values.
 
 ### 6.3 Point Directories
@@ -207,17 +207,17 @@ entry         ::= "_" | folded-value ;
 The value which such a directory names MUST be a value of the configuration, MUST NOT be the
 root of its axis, and MUST be of an axis which comes after the axis of every value named by a
 directory it is within. A directory, other than `_`, which names no such value does not name a
-point (**↯/o.1.7**), and a reader MUST NOT read anything beneath it as part of the store.
+point (**↯/j.1.7**), and a reader MUST NOT read anything beneath it as part of the store.
 
-So the path of a point's records directory, beneath `.orthant/data/`, is the folded name of
+So the path of a point's records directory, beneath `.jiku/data/`, is the folded name of
 its value on each axis on which it is not at the root, in the order of the axes, and then `_`.
 Each point has exactly one such path; the root point's is `_` alone. An axis on which a point
 is at the root is not named, so adding an axis to a store moves no directory.
 
 A store MUST hold no record at a source point (§4): the content there is the source's alone
-(§9.1). A file beneath the records directory of a source point is **↯/o.1.9**. In a store which
-has a sourced axis that is every file beneath `.orthant/data/_/`, and beneath
-`.orthant/data/<value>/_/` where the value is of the sourced axis.
+(§9.1). A file beneath the records directory of a source point is **↯/j.1.9**. In a store which
+has a sourced axis that is every file beneath `.jiku/data/_/`, and beneath
+`.jiku/data/<value>/_/` where the value is of the sourced axis.
 
 > For axes `language` and `release`, in that order, the records of the point at `fr/CA` and
 > `v2` are in `fr_CA/v2/_/`; those of the point at `en`, the root of `language`, and `v2` are
@@ -240,15 +240,15 @@ So the path of a document which has a record anywhere but at the root point does
 `.delta`, and no component of a document's path begins with `.`.
 
 The store MUST hold at most one record for a document at a point. A base record and a `.delta`
-record of the same document in the same records directory are **↯/o.1.5**.
+record of the same document in the same records directory are **↯/j.1.5**.
 
 ## 7. Configuration
 
 ### 7.1 Structure
 
-`.orthant/config.tel` is a [TEL](https://github.com/propensive/tel) document. A store whose
-configuration is missing is no store (**↯/o.4.1**); one whose configuration is not a TEL
-document, or does not have the structure below, cannot be read (**↯/o.5.1**).
+`.jiku/config.tel` is a [TEL](https://github.com/propensive/tel) document. A store whose
+configuration is missing is no store (**↯/j.4.1**); one whose configuration is not a TEL
+document, or does not have the structure below, cannot be read (**↯/j.5.1**).
 
 ```
 format 2
@@ -303,7 +303,7 @@ most one, and *any* any number:
 | `working` | `value` | optional | `true` or `false`; if `true`, the value is the one which the live tree holds (§15) |
 
 This version defines no other member. A reader MUST refuse a store whose `format` is not `2`
-(**↯/o.5.1**). A reader SHOULD ignore a member which this table does not have: one may be
+(**↯/j.5.1**). A reader SHOULD ignore a member which this table does not have: one may be
 added without a new version, provided that it has no bearing on content.
 
 ### 7.2 Axes and Values
@@ -312,9 +312,9 @@ A store has no axes, or any number. With none, it has one point, the root point.
 
 The values of each axis MUST form a tree:
 
-- Exactly one value has no `parent` (**↯/o.2.2** otherwise); it is the axis's root.
-- Every `parent` names a value of the same axis (**↯/o.2.1**).
-- No value is in the lineage of its own parent (**↯/o.2.3**).
+- Exactly one value has no `parent` (**↯/j.2.2** otherwise); it is the axis's root.
+- Every `parent` names a value of the same axis (**↯/j.2.1**).
+- No value is in the lineage of its own parent (**↯/j.2.3**).
 
 A value may come before its parent in the configuration.
 
@@ -392,7 +392,7 @@ axis
   point then has an earlier storage axis, and nothing is ever derived along the sourced axis.
 - Every value of a sourced axis MUST have a `commit`, the full hash of the commit it stands
   for, and MUST NOT have `branch true`: a value never moves. A store which breaks either rule,
-  or the one before, cannot be read (**↯/o.5.1**).
+  or the one before, cannot be read (**↯/j.5.1**).
 - `repository` says where the source is found: a path relative to the store's home. Without
   it, the source is the repository which the home is in. It tells whoever opens the store which
   repository to give the reader (§12.2); a reader does not find the repository for itself.
@@ -400,7 +400,7 @@ axis
   beneath the prefix, the two joined by `/`, or the document's path alone if there is no
   prefix.
 - The commit of a value which has a parent MUST be a descendant of its parent's commit
-  (**↯/o.7.6**): the tree of values is one which the source's history allows. Which of a
+  (**↯/j.7.6**): the tree of values is one which the source's history allows. Which of a
   commit's ancestors among the values is its parent is otherwise for whoever wrote the store.
 
 The **source content** of a document at a value of the sourced axis is found from the tree of
@@ -410,7 +410,7 @@ is there, or a directory, a symbolic link or a submodule is, or the bytes are no
 document has no source content at that value. A commit's hash fixes its tree, so the source
 content never changes, and content remains a function of the store.
 
-A reader which cannot read an object it needs MUST fail (**↯/o.7.5**), and MUST NOT take the
+A reader which cannot read an object it needs MUST fail (**↯/j.7.5**), and MUST NOT take the
 document to be absent.
 
 ### 7.5 Written Form *(Informative)*
@@ -421,7 +421,7 @@ spaces, a keyword, and then either nothing, for `axis` and `value`, or one space
 which runs to the end of the line.
 
 A reader SHOULD read the configuration with a conforming TEL parser. One which reads only this
-form MUST refuse whatever it does not recognise (**↯/o.5.1**), and MUST NOT guess.
+form MUST refuse whatever it does not recognise (**↯/j.5.1**), and MUST NOT guess.
 
 ## 8. Records
 
@@ -436,14 +436,14 @@ A `.delta` file holds a **delta record** or an **absent record**. Its first line
 **header**:
 
 ```ebnf
-header  ::= "orthant" , " " , version , " " , axis-name , [ " " , "absent" ] ;
+header  ::= "jiku" , " " , version , " " , axis-name , [ " " , "absent" ] ;
 ```
 
 Cut at every `U+0020`, the header MUST have three pieces, or four of which the last is
-`absent`, and the first MUST be `orthant` (**↯/o.1.1**). A file with no lines has no header
-(**↯/o.1.1**). The second piece MUST be `2`; otherwise the file is of a version this
-specification does not define (**↯/o.1.4**). The third MUST be the name of the storage axis of
-the point whose directory the file is in (**↯/o.1.6**): a change to the order of the axes,
+`absent`, and the first MUST be `jiku` (**↯/j.1.1**). A file with no lines has no header
+(**↯/j.1.1**). The second piece MUST be `2`; otherwise the file is of a version this
+specification does not define (**↯/j.1.4**). The third MUST be the name of the storage axis of
+the point whose directory the file is in (**↯/j.1.6**): a change to the order of the axes,
 which would change the meaning of every delta, cannot then go unnoticed.
 
 With `absent`, the record is an absent record. Its header MUST be its only line; a reader
@@ -464,7 +464,7 @@ no hunks.
 The first code point of each line of a hunk is its **sigil**. A line which is the sigil alone
 has the empty line as its **text**. Otherwise the second code point MUST be `U+0020`, and the
 text is whatever follows it, which may be empty. A line which begins with no sigil, or whose
-sigil is followed by anything but a space, is **↯/o.1.2**; so a line which consists of spaces,
+sigil is followed by anything but a space, is **↯/j.1.2**; so a line which consists of spaces,
 or a conflict marker left by a merge, is never read as content.
 
 | Sigil | Its line is | Meaning |
@@ -491,16 +491,16 @@ are together the hunk's **anchor**. The context lines are lines which the hunk l
 are, and serve only to say where the replaced lines are. The imprint is the imprint (§8.4) of
 all the lines of the anchor, in order. The lines themselves are not in the file: they are the
 storage parent's, where the anchor is found (§9.4). An anchor line which is not so written is
-**↯/o.1.2**. A count has at most nine digits.
+**↯/j.1.2**. A count has at most nine digits.
 
 The lines of a hunk MUST come in this order: the start mark; former lines; the anchor line;
 the end mark; new lines. A hunk MUST have exactly one anchor line; the others may be missing.
 A line which comes after one that should follow it, a second anchor line, an end mark or a new
 line with no anchor line before it, and a hunk which ends without an anchor line are
-**↯/o.1.3**. A `^` or `$` followed by any other code point is **↯/o.1.2**.
+**↯/j.1.3**. A `^` or `$` followed by any other code point is **↯/j.1.2**.
 
 A hunk whose anchor line has the sigil `%` is **kept**: it puts back each line it replaces. It
-MUST have no new lines (**↯/o.1.3**).
+MUST have no new lines (**↯/j.1.3**).
 
 A hunk therefore has:
 
@@ -522,7 +522,7 @@ A hunk whose `replaced` is 0 is an **insertion**. A hunk whose `former` is not e
 In a valid store:
 
 - Every hunk's anchor occurs exactly once (§9.4) in the content of the storage parent of the
-  point it is stored at, if the document has a content there (**↯/o.1.8**).
+  point it is stored at, if the document has a content there (**↯/j.1.8**).
 - No two hunks of one delta record are placed (§9.5) on spans which overlap (§9.7).
 
 These are properties of the whole store and not of one file. A reader finds the first while
@@ -536,7 +536,7 @@ that place. A kept hunk is written only on a translation edge, where it says tha
 replaces are their own translation (§11).
 
 ```
-orthant 2 language
+jiku 2 language
 
 @ 0 1 0 1739b4b7994a5f420f8267a428e7b74a
 + Installez l'outil.
@@ -556,7 +556,7 @@ $
 ```
 
 The first hunk replaces the line `Install the tool.`; the third, the line `Run the installer.`
-where it follows the line `## macOS`; the fourth keeps the line `brew install orthant`; and the
+where it follows the line `## macOS`; the fourth keeps the line `brew install jiku`; and the
 last inserts a line after `Last line.`, at the end of the content.
 
 ### 8.4 Imprints
@@ -882,7 +882,7 @@ arise where the source has changed which documents it has, beneath what is store
 
 Neither makes a store invalid.
 
-In a valid store no rendition has an orphan or an ambiguous hunk (**↯/o.1.8**). Stale
+In a valid store no rendition has an orphan or an ambiguous hunk (**↯/j.1.8**). Stale
 placements and conflicts are not errors: they are the ordinary condition of a store in which
 one version has moved and another has yet to follow.
 
@@ -979,8 +979,8 @@ no result, and reports the error code named.
 
 ### 12.1 General Requirements
 
-- **A reader does not write.** No operation changes anything beneath `.orthant/`. A reader MUST
-  NOT take the lock of §15, and MUST NOT create `.orthant/work/`.
+- **A reader does not write.** No operation changes anything beneath `.jiku/`. A reader MUST
+  NOT take the lock of §15, and MUST NOT create `.jiku/work/`.
 - **Results are functions of the store.** Every operation's result depends only on the files of
   the store, and — for `checked-out`, `find` and `export` alone — on what else its definition
   names. A reader MUST NOT consult the working tree, the repository's history or the
@@ -1005,9 +1005,9 @@ A reader MUST provide each of these.
 home is given. For a store with a sourced axis the reader is also given the source: something
 which answers, for a commit's hash, what regular file its tree has at a path, what entries a
 directory of its tree has, and whether another commit is its ancestor. A reader which is not
-given one MUST fail when it needs it (**↯/o.7.5**). It fails if there is no store there (**↯/o.4.1**), and if the store is invalid in
+given one MUST fail when it needs it (**↯/j.7.5**). It fails if there is no store there (**↯/j.4.1**), and if the store is invalid in
 any way which can be found without deriving content: every condition which makes a store
-invalid (§13) but **↯/o.1.8**. It MAY read the records' files then or when
+invalid (§13) but **↯/j.1.8**. It MAY read the records' files then or when
 they are first needed, provided that an operation which needs a malformed record fails as
 `open` would have.
 
@@ -1032,10 +1032,10 @@ given. A **term** is:
 
 - `axis=value`, which names a value of the axis named. The value is named by its name or, if no
   value of that axis has that name, by one of its labels. It fails if the store has no such
-  axis (**↯/o.2.8**) or the axis no such value (**↯/o.2.1**).
+  axis (**↯/j.2.8**) or the axis no such value (**↯/j.2.1**).
 - `value`, with no `=`, which names a value of whichever axis has one so named, by name or
-  failing that by label. It fails if no axis has one (**↯/o.2.8**), or more than one axis has
-  (**↯/o.2.7**): as no two values have one name (§6.2), that is only where a label of a value
+  failing that by label. It fails if no axis has one (**↯/j.2.8**), or more than one axis has
+  (**↯/j.2.7**): as no two values have one name (§6.2), that is only where a label of a value
   of one axis is a name or a label of a value of another.
 
 A reader MUST also let a point be given as a value for each axis, with no terms to resolve.
@@ -1048,13 +1048,13 @@ point.
 the point, as §9 defines it. A document which is not in the store is absent at every point;
 that is no error. In a store which is invalid, a reader which has not already failed MUST NOT
 give a content derived from a rendition which has an orphan or an ambiguous hunk among its
-issues (**↯/o.1.8**), unless it gives those issues with it (`rendition`, §12.3).
+issues (**↯/j.1.8**), unless it gives those issues with it (`rendition`, §12.3).
 
 **`text(store, document, point)` → bytes, or absent.** The text of that content (§5), in
 UTF-8.
 
 **`faults(store)` → a list of errors.** Everything which makes the store invalid (§13), each
-with the file, document or point it concerns. For **↯/o.1.8** it derives the rendition of
+with the file, document or point it concerns. For **↯/j.1.8** it derives the rendition of
 every document at every point, and gives an error for each point and document at which a hunk
 of the point's own delta record is an orphan or ambiguous. The store is valid if the list is empty. Where a record
 cannot be read, a reader MAY go on as if the store did not hold it, to find what else is wrong;
@@ -1065,7 +1065,7 @@ it MUST NOT give content from a store so read without saying so.
 A reader SHOULD provide each of these.
 
 **`find(directory)` → a home.** The nearest directory, at or above the one given, which has a
-store. It fails if none has (**↯/o.4.1**).
+store. It fails if none has (**↯/j.4.1**).
 
 **`rendition(store, document, point)` → a rendition, or absent.** All that §9 defines: the
 content; the reference; the placements, in order, each with its span `[start, end)` of the
@@ -1084,7 +1084,7 @@ them.
 **`export(store, point, directory, strict)` → a count.** Writes the text of each document which
 has a content at the point to the file of its path beneath the directory given, which is
 outside the store, and gives their number. If `strict` is asked for and any document in the
-store wants attention at the point (§11), it writes nothing, and fails (**↯/o.4.11**).
+store wants attention at the point (§11), it writes nothing, and fails (**↯/j.4.11**).
 
 ### 12.4 Optional Operations
 
@@ -1118,37 +1118,37 @@ part of the store. A reader which provides it MUST give the root point where the
 
 ## 13. Errors
 
-Every error is named by a **bolt code** whose letter is `o`. This table gives the codes which
+Every error is named by a **bolt code** whose letter is `j`. This table gives the codes which
 this specification defines; the tool has others, for operations which are not specified here.
 
 | Code | Condition | Defined in |
 |---|---|---|
-| **↯/o.1.1** | a delta file's header is missing or malformed | §8.2 |
-| **↯/o.1.2** | a line of a hunk has no sigil, or a sigil which is not followed by a space, or is an anchor line which is not written as one | §8.3 |
-| **↯/o.1.3** | the lines of a hunk are out of order, or a hunk has no anchor line or more than one, or a kept hunk has new lines | §8.3 |
-| **↯/o.1.4** | a delta file is of a version other than 2 | §8.2 |
-| **↯/o.1.5** | the store holds more than one record for a document at a point | §6.4 |
-| **↯/o.1.6** | a delta file's header names an axis which is not its point's storage axis | §8.2 |
-| **↯/o.1.7** | a directory beneath `.orthant/data/` does not name a point | §6.3 |
-| **↯/o.1.8** | a stored hunk is not located in its storage parent's content | §8.3, §9.4 |
-| **↯/o.1.9** | the store holds a record at a source point | §6.3 |
-| **↯/o.2.1** | a value is not on the axis | §7.2, §12.2 |
-| **↯/o.2.2** | an axis has no root, or more than one | §7.2 |
-| **↯/o.2.3** | a value's parents form a cycle | §7.2 |
-| **↯/o.2.7** | a value given alone is on more than one axis | §12.2 |
-| **↯/o.2.8** | no axis has the value, or there is no such axis | §12.2 |
-| **↯/o.4.1** | there is no store | §7.1, §12 |
-| **↯/o.4.5** | a file could not be read, or is not UTF-8 | §5 |
-| **↯/o.4.11** | a strict export found a document which wants attention | §12.3 |
-| **↯/o.5.1** | the configuration could not be read, is of a format other than 2, has a name twice, or has a source which §7.4 does not allow | §6.2, §7 |
-| **↯/o.7.5** | the source could not be read, or none was given | §7.4, §12.2 |
-| **↯/o.7.6** | on a sourced axis, a value's commit does not descend from its parent's | §7.4 |
+| **↯/j.1.1** | a delta file's header is missing or malformed | §8.2 |
+| **↯/j.1.2** | a line of a hunk has no sigil, or a sigil which is not followed by a space, or is an anchor line which is not written as one | §8.3 |
+| **↯/j.1.3** | the lines of a hunk are out of order, or a hunk has no anchor line or more than one, or a kept hunk has new lines | §8.3 |
+| **↯/j.1.4** | a delta file is of a version other than 2 | §8.2 |
+| **↯/j.1.5** | the store holds more than one record for a document at a point | §6.4 |
+| **↯/j.1.6** | a delta file's header names an axis which is not its point's storage axis | §8.2 |
+| **↯/j.1.7** | a directory beneath `.jiku/data/` does not name a point | §6.3 |
+| **↯/j.1.8** | a stored hunk is not located in its storage parent's content | §8.3, §9.4 |
+| **↯/j.1.9** | the store holds a record at a source point | §6.3 |
+| **↯/j.2.1** | a value is not on the axis | §7.2, §12.2 |
+| **↯/j.2.2** | an axis has no root, or more than one | §7.2 |
+| **↯/j.2.3** | a value's parents form a cycle | §7.2 |
+| **↯/j.2.7** | a value given alone is on more than one axis | §12.2 |
+| **↯/j.2.8** | no axis has the value, or there is no such axis | §12.2 |
+| **↯/j.4.1** | there is no store | §7.1, §12 |
+| **↯/j.4.5** | a file could not be read, or is not UTF-8 | §5 |
+| **↯/j.4.11** | a strict export found a document which wants attention | §12.3 |
+| **↯/j.5.1** | the configuration could not be read, is of a format other than 2, has a name twice, or has a source which §7.4 does not allow | §6.2, §7 |
+| **↯/j.7.5** | the source could not be read, or none was given | §7.4, §12.2 |
+| **↯/j.7.6** | on a sourced axis, a value's commit does not descend from its parent's | §7.4 |
 
-A store is **invalid** if any of **↯/o.1.1**–**↯/o.1.9**, **↯/o.2.1**–**↯/o.2.3**, **↯/o.5.1**
-or **↯/o.7.6** holds of it, or if a file of it is **↯/o.4.5**. **↯/o.7.6**, like **↯/o.1.8**,
-is found by `faults` and not by `open`. **↯/o.7.5** is a failure to read, and says nothing of
-whether the store is valid. The conditions **↯/o.2.7**,
-**↯/o.2.8**, **↯/o.4.1** and **↯/o.4.11**, and **↯/o.2.1** where a term names a value which
+A store is **invalid** if any of **↯/j.1.1**–**↯/j.1.9**, **↯/j.2.1**–**↯/j.2.3**, **↯/j.5.1**
+or **↯/j.7.6** holds of it, or if a file of it is **↯/j.4.5**. **↯/j.7.6**, like **↯/j.1.8**,
+is found by `faults` and not by `open`. **↯/j.7.5** is a failure to read, and says nothing of
+whether the store is valid. The conditions **↯/j.2.7**,
+**↯/j.2.8**, **↯/j.4.1** and **↯/j.4.11**, and **↯/j.2.1** where a term names a value which
 its axis does not have, are failures of an operation, and say nothing about the store.
 
 A reader SHOULD report an error with its code, and with the file and line, or the document and
@@ -1158,7 +1158,7 @@ point, which it concerns.
 
 A store has the configuration of §7.1, and three records of one document, `guide/intro.md`.
 
-`.orthant/data/_/guide/intro.md`, a base record at (`en`, `v1`):
+`.jiku/data/_/guide/intro.md`, a base record at (`en`, `v1`):
 
 ```
 Title
@@ -1169,10 +1169,10 @@ Run it.
 Last line.
 ```
 
-`.orthant/data/v2/_/guide/intro.md.delta`, a delta record at (`en`, `v2`):
+`.jiku/data/v2/_/guide/intro.md.delta`, a delta record at (`en`, `v2`):
 
 ```
-orthant 2 release
+jiku 2 release
 
 @ 0 1 0 138c45893efd9caa0fee72c0480feb28
 + Run it from a terminal.
@@ -1181,10 +1181,10 @@ orthant 2 release
 
 Its one hunk replaces the line `Run it.`.
 
-`.orthant/data/fr/_/guide/intro.md.delta`, a delta record at (`fr`, `v1`):
+`.jiku/data/fr/_/guide/intro.md.delta`, a delta record at (`fr`, `v1`):
 
 ```
-orthant 2 language
+jiku 2 language
 
 @ 0 1 0 1d6c966d251bc9da080d2e3ebf310019
 + Titre
@@ -1258,8 +1258,8 @@ and the content would have been `Titre` followed by the last six lines of the co
 ## 15. The Working Tree *(Informative)*
 
 The tool checks one point out into a **working tree**, the directory which the configuration's
-`tree` names, relative to the store's home. Neither it nor `.orthant/work/` is part of the
-store, and neither is committed. `.orthant/work/` holds:
+`tree` names, relative to the store's home. Neither it nor `.jiku/work/` is part of the
+store, and neither is committed. `.jiku/work/` holds:
 
 ```
 view.tel            the point which is checked out, and the mode of the view
@@ -1301,13 +1301,13 @@ sees part of a file.
 A change to this format which a reader of this version would misread is a new version. The
 configuration's `format` gives the version of the store, and each delta file's header gives the
 version of that file; a reader MUST refuse either if it is of a version the reader does not
-know (**↯/o.5.1**, **↯/o.1.4**), and MUST NOT read what it can of it.
+know (**↯/j.5.1**, **↯/j.1.4**), and MUST NOT read what it can of it.
 
-Version 1 held the records of each point in one directory of `.orthant/data/`: `root` for the
+Version 1 held the records of each point in one directory of `.jiku/data/`: `root` for the
 root point, and otherwise a name made of an `axis=folded-value` pair for each axis on which the
 point is not at the root, the pairs joined by `,` and read in whatever order they came. It
 asked only that the values of one axis differ in name, and it had no sourced axes (§7.4). A
-reader of this version does not read a store of version 1 (**↯/o.5.1**); one whose values all
+reader of this version does not read a store of version 1 (**↯/j.5.1**); one whose values all
 differ in name is made a store of this version by moving each of those directories to the
 records directory of the point it names, writing each delta file as one of version 2, and
 writing `format 2`.
@@ -1317,7 +1317,7 @@ and their imprint: each leading context line, with the sigil `=`; then, after th
 lines, each replaced line, with the sigil `-`; then each trailing context line, with the sigil
 `=`; and the end mark and the new lines as they are now. It had no kept hunks: a hunk which
 put back the lines it replaced had each as a replaced line and as a new line. A reader of this
-version does not read a delta file of version 1 (**↯/o.1.4**).
+version does not read a delta file of version 1 (**↯/j.1.4**).
 
 ## 17. Completeness of this Specification
 
@@ -1334,6 +1334,6 @@ It does not specify:
 - the views of a working tree other than the one of §12.4, and how an edited view is read back;
 - how an axis of kind `git` is synchronized with a repository;
 - how a commit which is not a value of a sourced axis is read as one, or is made one;
-- the command line of the `orthant` tool.
+- the command line of the `jiku` tool.
 
 These are described in [`design/engine.md`](../design/engine.md).
