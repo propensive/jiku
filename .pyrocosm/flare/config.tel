@@ -1,6 +1,6 @@
 tel 1.0
 
-# Flare checks orthant's Scala sources: everything under src/, against Consequent Style, with the
+# Flare checks Jiku's Scala sources: everything under src/, against Consequent Style, with the
 # licence header every file begins with (etc/header.txt). `make check` runs the profile.
 
 rule cast

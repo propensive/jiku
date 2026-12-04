@@ -1,4 +1,4 @@
-# The Orthant engine
+# The Jiku engine
 
 The rules by which content is derived and changed. `spec/store.md` gives the file format. These
 rules were first checked on paper; the property tests in `src/test` are their proof.
@@ -125,7 +125,7 @@ is checked in there with the default scope, the furthest ancestor first.
   whole to where the replaced lines are.
 
 Afterwards the checked-out point's content must be the new content. If a change cannot be
-carried (`↯/o.3.4`), or the result is not the new content (`↯/o.3.5`), nothing is stored.
+carried (`↯/j.3.4`), or the result is not the new content (`↯/j.3.5`), nothing is stored.
 
 ## Indirect views
 
@@ -205,8 +205,8 @@ gave it.
   which they are not.
 - **Updating**, when the store has changed beneath the working tree, writes each document again
   as the store now has it. An edit which is not checked in is carried onto it as a change is
-  carried for `--since`; if any cannot be, nothing is written (`↯/o.4.12`).
-- **A hunk with no one place** (`↯/o.1.8`) is found only by deriving, so a command does not look
+  carried for `--since`; if any cannot be, nothing is written (`↯/j.4.12`).
+- **A hunk with no one place** (`↯/j.1.8`) is found only by deriving, so a command does not look
   for it throughout the store before it starts: `check` does that. A command which reads a
   document at a point refuses it if a hunk stored at that point has no place, and one which
   changes a document refuses it if any of its hunks, at any point, has none. `status` and `todo`
@@ -243,12 +243,12 @@ its hunks which conflict or have no place. A point inherits the hunks of the poi
 value on its storage axis and an ancestor's value elsewhere, so work which one of those has too
 is best done there: only the rest is the point's own.
 
-- `orthant status` counts the edits which are not checked in as if they were. Given values, or
+- `jiku status` counts the edits which are not checked in as if they were. Given values, or
   `--all`, it lists each point's own work, and counts what it shares with the points above.
-- `orthant todo` lists each point's own work, and with `--checkout` checks out the first such
+- `jiku todo` lists each point's own work, and with `--checkout` checks out the first such
   point: against the change from the value before it on an axis, if nothing wants doing at
   that value, and otherwise beside its storage parent.
-- `orthant grid` shows a cell for each pair of values of two axes, with the other axes at the
+- `jiku grid` shows a cell for each pair of values of two axes, with the other axes at the
   values checked out: the share of lines translated, then the counts of lines to translate
   (`?`), stale passages (`!`) and faulty hunks (`x`), coloured by the worst of them.
 - A check-in reports, for each point whose own work it changed, by how much.
@@ -274,7 +274,7 @@ axis's pattern takes. Each tag's commit becomes a value: its name is the first t
 the commit's hash, or the whole hash where a value of the store has those twelve for its name
 already, and the tag is its label, by which it is shown and may be named. Its parent
 is the nearest value whose commit is an ancestor of it, or the axis's root. If two such values
-are nearest, neither an ancestor of the other, the sync is refused (`↯/o.7.2`), and the tag is
+are nearest, neither an ancestor of the other, the sync is refused (`↯/j.7.2`), and the tag is
 given its parent by hand. Where the root has a commit, a tag of a commit which is not descended
 from it is older than what the axis follows, and is not taken.
 
@@ -288,7 +288,7 @@ it too, and the sync says so.
 A sync adds values and renames one; by invariant 6 it changes no content. The renamed value's
 directory is renamed wherever it is: within the directory of each point, on the earlier axes,
 at which something is stored at the value. A branch whose name a value of another axis has is
-not tracked (`↯/o.2.6`), since no two values of a store have one name.
+not tracked (`↯/j.2.6`), since no two values of a store have one name.
 
 ## A sourced axis
 
@@ -304,15 +304,15 @@ each later commit as any hunk is onto a storage parent which has changed.
   `Upstream`, which is the repository as far as a reader needs it; the tool's is
   `Sourcing.Repository`, over the git library.
 - **The axis is a tree, and the history is not.** A value's parent is one of the values whose
-  commits are its commit's ancestors. `check` refuses a parent which is not (`↯/o.7.6`), and
+  commits are its commit's ancestors. `check` refuses a parent which is not (`↯/j.7.6`), and
   the tool gives a new value the nearest of them, refusing a commit which has two, neither an
-  ancestor of the other (`↯/o.7.2`). Lineage over the true history is not attempted.
+  ancestor of the other (`↯/j.7.2`). Lineage over the true history is not attempted.
 - **A commit need not be a value.** Wherever a value is named, a revision of the source may
   be: the commit is put beneath its nearest ancestor among the values, and above those of that
   value's children which descend from it, in memory. By invariant 6 that changes no content,
   and the configuration is not written. The commit must descend from the axis's root
-  (`↯/o.7.8`), and where the repository's history is shallow and does not reach it, that is
-  said (`↯/o.7.9`).
+  (`↯/j.7.8`), and where the repository's history is shallow and does not reach it, that is
+  said (`↯/j.7.9`).
 - **The history is read once.** Whether one commit is an ancestor of another is asked of
   every value when a commit is placed, and of every value by `check`. The repository gives
   each commit it reads a generation, one more than the greatest of its parents', and keeps it
@@ -324,7 +324,7 @@ each later commit as any hunk is onto a storage parent which has changed.
   point below a check-in does.
 - **A branch is not a value.** A name of a branch is a revision like any other, and is the
   commit it names when the command is run. `sync` takes up the tags of the source's
-  repository, and tracks no branch (`↯/o.7.10`).
+  repository, and tracks no branch (`↯/j.7.10`).
 - **The working tree is the source's**, with the store's documents written over it: a
   checkout writes only the documents which have a record somewhere. A file which is in the
   tree alone is the source's, and is not a change unless a check-in names it; it is then read
@@ -346,7 +346,7 @@ last stored.
   stale. The newest value is the **working value**, for what is not yet released.
 - **Storing the tree is a check-in.** A hunk holds an imprint of the lines it replaces, and
   not the lines, so it can be carried onto a changed content only while the content it was
-  written against is still to hand. The live tree alone would not keep that. So `orthant tag`
+  written against is still to hand. The live tree alone would not keep that. So `jiku tag`
   checks the tree in at the working value, as often as is wanted: that is the moment at which
   both contents are known, and the hunks of every point below follow as they do for any
   check-in (`Live.store`, through `Worktree.revise`).
@@ -357,15 +357,15 @@ last stored.
 - **A release is a renaming** (`Live.release`): the working value takes the release's name,
   with its records, and a new working value of the old name is added beneath it, with none.
   No content changes. It is what `sync` does when it finds a tag on a tracked branch, and uses
-  the same two steps; on an axis of kind `git` the tag is the release, and `orthant tag
-  <name>` is refused (`↯/o.7.11`).
-- **The working tree is never at the live tree's point** (`↯/o.4.17`): those documents have
+  the same two steps; on an axis of kind `git` the tag is the release, and `jiku tag
+  <name>` is refused (`↯/j.7.11`).
+- **The working tree is never at the live tree's point** (`↯/j.4.17`): those documents have
   one place in which they are edited.
-- **An edit without a tree.** `orthant edit` writes a view of one document to a file within
-  `.orthant/work/edit/`, has the launcher run an editor on it on the client's own terminal
+- **An edit without a tree.** `jiku edit` writes a view of one document to a file within
+  `.jiku/work/edit/`, has the launcher run an editor on it on the client's own terminal
   (the daemon has none), and stores what is left through `Worktree.amend`, which is a check-in
   of that view. The store's lock is not held while the editor runs; the view is compared
-  with the store's again before anything is stored (`↯/o.4.3`).
+  with the store's again before anything is stored (`↯/j.4.3`).
 - **Neither member bears on content.** `live` and `working` say where the tool looks, and a
   reader may ignore both.
 
@@ -386,8 +386,8 @@ All nine are tested over runs of random check-ins (`Trials` and `Solo` in `src/t
 five-line alphabet so that lines repeat. Invariants 1 to 4 are checked after every step of a run
 on three axes, with and without `--only`; 5 to 8 after every fifth step of the same runs; and 9
 on runs over a single axis, where a point's content is worked out without the engine, from its
-parent's content and the hunks it holds. `orthant.sweep` runs all of them over more seeds, and
-`orthant.probe` shows the store around a failing step.
+parent's content and the hunks it holds. `jiku.sweep` runs all of them over more seeds, and
+`jiku.probe` shows the store around a failing step.
 
 Two details of the invariants as tested:
 
@@ -407,78 +407,78 @@ Two details of the invariants as tested:
 - Re-parenting a value when a tag appears between two values which a sync has already made.
 - On a sourced axis: lineage over the true history of commits, where a commit has two parents;
   and following a document which the source renames.
-- Upgrading the tool in place, as `tel upgrade` does: Orthant has no releases to upgrade to.
+- Upgrading the tool in place, as `tel upgrade` does: Jiku has no releases to upgrade to.
 
 ## Bolt codes
 
-Every error Orthant raises has a bolt code with the letter `o`. The record of them is
+Every error Jiku raises has a bolt code with the letter `j`. The record of them is
 [`bolt.tel`](../bolt.tel), which the index of [bolt](https://github.com/propensive/bolt) codes
 names; a new error is added to both.
 
 | Code | Meaning |
 |---|---|
-| `↯/o.1.1` | a delta file's header is missing or malformed |
-| `↯/o.1.2` | a line of a delta file has no sigil, or its anchor line is not written as one |
-| `↯/o.1.3` | the lines of a hunk are out of order, or it has not exactly one anchor line |
-| `↯/o.1.4` | a delta file is of another format version |
-| `↯/o.1.5` | the store holds both a base and a delta for a document at a point |
-| `↯/o.1.6` | a delta's header names an axis which is not its point's storage axis |
-| `↯/o.1.7` | a directory of the store's data does not name a point |
-| `↯/o.1.8` | a stored hunk does not have its lines exactly once in its storage parent |
-| `↯/o.1.9` | the store holds a record at a point whose content is the source's |
-| `↯/o.2.1` | a value is not on the axis |
-| `↯/o.2.2` | an axis has no root, or more than one |
-| `↯/o.2.3` | a value's parents form a cycle |
-| `↯/o.2.4` | a name is not valid for an axis or a value |
-| `↯/o.2.5` | the axis already exists |
-| `↯/o.2.6` | an axis of the store already has the value |
-| `↯/o.2.7` | a value given alone is on more than one axis |
-| `↯/o.2.8` | no axis has the value, or there is no such axis |
-| `↯/o.2.9` | hunks are stored on the axis, so what it prefers cannot change |
-| `↯/o.2.10` | no value of the store is the working value |
-| `↯/o.3.1` | the checked-out content would not equal the working tree |
-| `↯/o.3.2` | a point outside the scope would change |
-| `↯/o.3.3` | a stored hunk would not locate exactly once |
-| `↯/o.3.4` | a change could not be carried to the point it was sent to |
-| `↯/o.3.5` | the changes, stored where they were sent, would not give the checked-in content |
-| `↯/o.3.6` | the check-in is at a point whose content is the source's |
-| `↯/o.4.1` | there is no store in the directory or above it |
-| `↯/o.4.2` | the working tree has edits which are not checked in |
-| `↯/o.4.3` | the store's content changed since the document was checked out |
-| `↯/o.4.4` | a new document's name ends in `.delta` |
-| `↯/o.4.5` | a file could not be read or written |
-| `↯/o.4.6` | the document does not exist at the point |
-| `↯/o.4.7` | a line of a view has no sigil |
-| `↯/o.4.8` | the reference's lines in a view are not those which were checked out |
-| `↯/o.4.9` | the `!` lines of a view were changed |
-| `↯/o.4.10` | the point has no storage parent for an indirect view |
-| `↯/o.4.11` | a strict export found stale, conflicting or untranslated lines |
-| `↯/o.4.12` | an update could not carry an edit onto the store's content |
-| `↯/o.4.13` | there is no view against that change at the point checked out |
-| `↯/o.4.14` | a view against a change was asked for from the value checked out |
-| `↯/o.4.15` | the store has no live tree |
-| `↯/o.4.16` | the live tree's directory is not there |
-| `↯/o.4.17` | the point is the live tree's, and is not checked out or checked in |
-| `↯/o.5.1` | the configuration, or the record of the view, could not be read, the store is of another format, or a name is there twice |
-| `↯/o.5.2` | there is already a store in the directory |
-| `↯/o.6.1` | unrecognised command |
-| `↯/o.6.2` | a command was given the wrong operands |
-| `↯/o.7.1` | the git repository could not be read |
-| `↯/o.7.2` | a tag has more than one nearest ancestor among the axis's values |
-| `↯/o.7.3` | the repository has no such branch |
-| `↯/o.7.4` | the axis does not follow a git repository |
-| `↯/o.7.5` | the source of an axis could not be read, or none was given |
-| `↯/o.7.6` | on a sourced axis, a value's commit does not descend from its parent's |
-| `↯/o.7.7` | the source's repository has no commit which the revision names |
-| `↯/o.7.8` | the commit does not descend from the root of the sourced axis |
-| `↯/o.7.9` | the source's history is shallow, and does not reach from the commit to a value |
-| `↯/o.7.10` | a branch was to be tracked on a sourced axis |
-| `↯/o.7.11` | a release was to be made by name on an axis which follows a repository |
-| `↯/o.8.1` | the launcher did not apply an upgrade which was staged |
-| `↯/o.8.2` | the executable has no key, so it cannot be upgraded in place |
-| `↯/o.8.3` | the newest release has no executable for the platform |
-| `↯/o.8.4` | the release's executable could not be downloaded, or its digest was wrong |
-| `↯/o.8.5` | the downloaded executable could not be staged |
+| `↯/j.1.1` | a delta file's header is missing or malformed |
+| `↯/j.1.2` | a line of a delta file has no sigil, or its anchor line is not written as one |
+| `↯/j.1.3` | the lines of a hunk are out of order, or it has not exactly one anchor line |
+| `↯/j.1.4` | a delta file is of another format version |
+| `↯/j.1.5` | the store holds both a base and a delta for a document at a point |
+| `↯/j.1.6` | a delta's header names an axis which is not its point's storage axis |
+| `↯/j.1.7` | a directory of the store's data does not name a point |
+| `↯/j.1.8` | a stored hunk does not have its lines exactly once in its storage parent |
+| `↯/j.1.9` | the store holds a record at a point whose content is the source's |
+| `↯/j.2.1` | a value is not on the axis |
+| `↯/j.2.2` | an axis has no root, or more than one |
+| `↯/j.2.3` | a value's parents form a cycle |
+| `↯/j.2.4` | a name is not valid for an axis or a value |
+| `↯/j.2.5` | the axis already exists |
+| `↯/j.2.6` | an axis of the store already has the value |
+| `↯/j.2.7` | a value given alone is on more than one axis |
+| `↯/j.2.8` | no axis has the value, or there is no such axis |
+| `↯/j.2.9` | hunks are stored on the axis, so what it prefers cannot change |
+| `↯/j.2.10` | no value of the store is the working value |
+| `↯/j.3.1` | the checked-out content would not equal the working tree |
+| `↯/j.3.2` | a point outside the scope would change |
+| `↯/j.3.3` | a stored hunk would not locate exactly once |
+| `↯/j.3.4` | a change could not be carried to the point it was sent to |
+| `↯/j.3.5` | the changes, stored where they were sent, would not give the checked-in content |
+| `↯/j.3.6` | the check-in is at a point whose content is the source's |
+| `↯/j.4.1` | there is no store in the directory or above it |
+| `↯/j.4.2` | the working tree has edits which are not checked in |
+| `↯/j.4.3` | the store's content changed since the document was checked out |
+| `↯/j.4.4` | a new document's name ends in `.delta` |
+| `↯/j.4.5` | a file could not be read or written |
+| `↯/j.4.6` | the document does not exist at the point |
+| `↯/j.4.7` | a line of a view has no sigil |
+| `↯/j.4.8` | the reference's lines in a view are not those which were checked out |
+| `↯/j.4.9` | the `!` lines of a view were changed |
+| `↯/j.4.10` | the point has no storage parent for an indirect view |
+| `↯/j.4.11` | a strict export found stale, conflicting or untranslated lines |
+| `↯/j.4.12` | an update could not carry an edit onto the store's content |
+| `↯/j.4.13` | there is no view against that change at the point checked out |
+| `↯/j.4.14` | a view against a change was asked for from the value checked out |
+| `↯/j.4.15` | the store has no live tree |
+| `↯/j.4.16` | the live tree's directory is not there |
+| `↯/j.4.17` | the point is the live tree's, and is not checked out or checked in |
+| `↯/j.5.1` | the configuration, or the record of the view, could not be read, the store is of another format, or a name is there twice |
+| `↯/j.5.2` | there is already a store in the directory |
+| `↯/j.6.1` | unrecognised command |
+| `↯/j.6.2` | a command was given the wrong operands |
+| `↯/j.7.1` | the git repository could not be read |
+| `↯/j.7.2` | a tag has more than one nearest ancestor among the axis's values |
+| `↯/j.7.3` | the repository has no such branch |
+| `↯/j.7.4` | the axis does not follow a git repository |
+| `↯/j.7.5` | the source of an axis could not be read, or none was given |
+| `↯/j.7.6` | on a sourced axis, a value's commit does not descend from its parent's |
+| `↯/j.7.7` | the source's repository has no commit which the revision names |
+| `↯/j.7.8` | the commit does not descend from the root of the sourced axis |
+| `↯/j.7.9` | the source's history is shallow, and does not reach from the commit to a value |
+| `↯/j.7.10` | a branch was to be tracked on a sourced axis |
+| `↯/j.7.11` | a release was to be made by name on an axis which follows a repository |
+| `↯/j.8.1` | the launcher did not apply an upgrade which was staged |
+| `↯/j.8.2` | the executable has no key, so it cannot be upgraded in place |
+| `↯/j.8.3` | the newest release has no executable for the platform |
+| `↯/j.8.4` | the release's executable could not be downloaded, or its digest was wrong |
+| `↯/j.8.5` | the downloaded executable could not be staged |
 
 Subdivisions: 1 the store format; 2 axes and points; 3 check-in; 4 the working tree and views;
 5 the configuration; 6 the command line; 7 git: following a repository, and the source of an

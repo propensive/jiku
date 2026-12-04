@@ -4,7 +4,7 @@
 # column says which commit), and a release here is refused while one is pinned. The build reads
 # this file (`deps` in build.mill). See propensive/.github for the whole flow.
 #
-# Orthant depends on Soundness alone. It is NOT a Pyrocosm application, and nothing here should
+# Jiku depends on Soundness alone. It is NOT a Pyrocosm application, and nothing here should
 # compile against Pyrocosm. The flare plugin and fume, which this repository merely runs, are
 # tools rather than dependencies: see etc/tools.
 propensive/soundness	0.79.0

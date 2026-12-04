@@ -23,12 +23,12 @@ object settings:
 
   // This build's version. A release's version is declared once, by its tag: the release
   // (release.sh in propensive/.github) and a snapshot (snapshot.sh) both name it in
-  // `ORTHANT_RELEASE_VERSION`. Any other build is the version after the latest release reachable
+  // `JIKU_RELEASE_VERSION`. Any other build is the version after the latest release reachable
   // from HEAD — its patch version plus one, which sorts after that release and before whichever
   // follows it — or `0.0.1` where no release tag is reachable, as in CI's shallow checkout.
   // Called from `Task.Input`s, so the environment and the tags are read on every invocation.
   def version(env: Map[String, String]): String =
-    env.get("ORTHANT_RELEASE_VERSION").filter(_.nonEmpty).getOrElse(nextVersion)
+    env.get("JIKU_RELEASE_VERSION").filter(_.nonEmpty).getOrElse(nextVersion)
 
   def nextVersion: String =
     val root = mill.api.BuildCtx.workspaceRoot
@@ -48,7 +48,7 @@ object settings:
 
   val scalaOptions = Seq(
     // The fork's opt-in behaviours, enabled by name, exactly as the Soundness build enables them —
-    // orthant compiles Soundness idioms from Soundness's own TASTy, so it needs the same repairs.
+    // Jiku compiles Soundness idioms from Soundness's own TASTy, so it needs the same repairs.
     "-Zalias-captures",
     "-Zdiagnostic-givens",
     "-Zgiven-prefixes",
@@ -93,7 +93,7 @@ object settings:
     "-language:experimental.subCases",
     "-language:experimental.multiSpreads",
     // NOT capture-checked, unlike fume and flame. Those projects' sources are written for it;
-    // orthant's are not yet, and enabling `-Ycc-new -language:experimental.captureChecking` here makes
+    // Jiku's are not yet, and enabling `-Ycc-new -language:experimental.captureChecking` here makes
     // every `Stdio` threaded out of an Ethereal `Invocation` a capture error ("capability `any`
     // cannot flow into capture set {}"). Reading Soundness's capture-checked TASTy from an
     // unchecked compilation unit is fine, which is what this build has always done. Enable the
@@ -114,7 +114,7 @@ object settings:
   // names TOP-LEVEL components only; the rest of what `import soundness.*` touches arrives
   // transitively.
   //
-  // Note what is absent: Pyrocosm. Orthant is not a Pyrocosm application. See etc/refs.
+  // Note what is absent: Pyrocosm. Jiku is not a Pyrocosm application. See etc/refs.
 
   // The engine is pure: values, hunks and the cascade, with no filesystem and no terminal.
   def engineDeps(soundness: String) = Seq(
@@ -198,7 +198,7 @@ trait Component(dependencies: PublishModule*) extends Fork:
 // `dev.propensive` organization, URL, Apache-2.0 licence, GitHub SCM and developer, plus the empty
 // `-javadoc.jar`.
 trait Publishing extends Fork, SonatypeCentralPublishModule:
-  // A `Task.Input` reading `Task.env`, not a plain value: `ORTHANT_RELEASE_VERSION` is how a release
+  // A `Task.Input` reading `Task.env`, not a plain value: `JIKU_RELEASE_VERSION` is how a release
   // and `make snapshot` (release.sh and snapshot.sh in propensive/.github) drive the version
   // through a Mill daemon that is already running — the daemon freezes `sys.env` at its own start,
   // while `Task.env` is the environment of each `./mill` invocation. Without it, the version is
@@ -209,11 +209,11 @@ trait Publishing extends Fork, SonatypeCentralPublishModule:
   def artifactSuffix = Task("")
 
   def pomSettings = Task(PomSettings(
-    description = "orthant",
+    description = "jiku",
     organization = "dev.propensive",
     url = "https://soundness.dev/",
     licenses = Seq(License.`Apache-2.0`),
-    versionControl = VersionControl.github("propensive", "orthant"),
+    versionControl = VersionControl.github("propensive", "jiku"),
     developers = Seq(Developer("propensive", "Jon Pretty", "https://github.com/propensive"))))
 
   override def docJar = Task:
@@ -222,34 +222,34 @@ trait Publishing extends Fork, SonatypeCentralPublishModule:
     zos.close()
     PathRef(jar)
 
-object orthant extends Project:
+object jiku extends Project:
   // The engine: axes, points, hunks, re-basing and check-in over an abstract store. It performs
-  // no IO. Released as `dev.propensive:orthant-engine`.
+  // no IO. Released as `dev.propensive:jiku-engine`.
   object engine extends Component(), Publishing:
     def mvnDeps = Task(settings.engineDeps(deps.soundness()))
 
   // The reader of spec/store.md §12: a store opened from a directory, or from anything else
   // which has entries and bytes, and the operations which read it. It writes nothing. This is
   // the library by which another tool (Fuel, say) reads a store. Released as
-  // `dev.propensive:orthant-reader`.
+  // `dev.propensive:jiku-reader`.
   object reader extends Component(engine), Publishing:
     def mvnDeps = Task(settings.readerDeps(deps.soundness()))
 
-  // The `orthant` command-line tool: the store as it is changed, the working tree and the
-  // subcommands, over the reader and the engine. Released as `dev.propensive:orthant-core`.
+  // The `jiku` command-line tool: the store as it is changed, the working tree and the
+  // subcommands, over the reader and the engine. Released as `dev.propensive:jiku-core`.
   object core extends Component(reader, engine), Publishing:
     def mvnDeps = Task(settings.coreDeps(deps.soundness()))
 
-    // The version this build is, as the resource `orthant/version`, which `orthant --version`
+    // The version this build is, as the resource `jiku/version`, which `jiku --version`
     // reads: a build which is not a release has no build id to tell it by.
     def versionResource = Task:
-      os.write(Task.dest / "orthant" / "version", publishVersion(), createFolders = true)
+      os.write(Task.dest / "jiku" / "version", publishVersion(), createFolders = true)
       PathRef(Task.dest)
 
     override def resources = Task { super.resources() ++ Seq(versionResource()) }
 
-  // The invocation point, ALONE in its own module (`src/launcher/orthant_launcher.scala` — just
-  // the `@main def orthant = externalize(OrthantTool.run())`). It depends on `core`, `reader` and
+  // The invocation point, ALONE in its own module (`src/launcher/jiku_launcher.scala` — just
+  // the `@main def jiku = externalize(JikuTool.run())`). It depends on `core`, `reader` and
   // `engine` NOT as Mill `moduleDeps` but as PUBLISHED coordinates, so coursier puts the byte-identical
   // released jars on the compile classpath that `externalize` hashes; the repackager then
   // externalizes them into on-demand downloads instead of inlining.
@@ -258,12 +258,12 @@ object orthant extends Project:
   // assembly (`make assembly` does so).
   object launcher extends Component():
     def mvnDeps = Task:
-      Seq(mvn"dev.propensive:orthant-core:${core.publishVersion()}",
-          mvn"dev.propensive:orthant-reader:${reader.publishVersion()}",
-          mvn"dev.propensive:orthant-engine:${engine.publishVersion()}")
+      Seq(mvn"dev.propensive:jiku-core:${core.publishVersion()}",
+          mvn"dev.propensive:jiku-reader:${reader.publishVersion()}",
+          mvn"dev.propensive:jiku-engine:${engine.publishVersion()}")
         ++ settings.coreDeps(deps.soundness())
 
-    def finalMainClass = "orthant.orthant"
+    def finalMainClass = "jiku.jiku"
 
     // A clean zip (no executable shell preamble) so the Burdock repackager can read and rewrite
     // the assembled JAR.
@@ -271,12 +271,12 @@ object orthant extends Project:
 
   // A `Suite` is not a main class: the beneficence plugin writes the
   // `META-INF/services/probably.Suite` index a host reads to discover suites, so the plugin must
-  // run on this module or `fume run -c` finds nothing. `orthant.runTests` is a plain-`java` entry
+  // run on this module or `fume run -c` finds nothing. `jiku.runTests` is a plain-`java` entry
   // point that drives `Tests.invoke` in-process, for `make test-plain`.
   object test extends Component(core, reader, engine):
     def mvnDeps = Task(settings.testDeps(deps.soundness()))
     def scalacPluginMvnDeps = Task(Seq(mvn"dev.propensive:beneficence-plugin:${deps.soundness()}"))
-    def finalMainClass = "orthant.runTests"
+    def finalMainClass = "jiku.runTests"
 
 // The release: each library module's jar, with its POM and ivy.xml embedded under
 // `META-INF/maven/<group>/<artifactId>/`, named `<artifactId>-<version>.jar`, exactly as the
@@ -284,7 +284,7 @@ object orthant extends Project:
 // (propensive/.github) reconstructs the ivy2 layout coursier resolves from, which is how `make
 // snapshot` publishes an unreleased build for a dependent repository to pin.
 object release extends Module:
-  def modules: Seq[PublishModule] = Seq(orthant.engine, orthant.reader, orthant.core)
+  def modules: Seq[PublishModule] = Seq(jiku.engine, jiku.reader, jiku.core)
 
   private def withDescriptors(source: os.Path, target: os.Path, entries: Seq[(String, os.Path)])
   :   Unit =
