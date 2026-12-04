@@ -76,6 +76,13 @@ flagged as a **conflict** if their lines differ. A hunk is accepted if it overla
 already accepted. Two insertions at the same place overlap, as does an insertion strictly within
 the lines another hunk replaces.
 
+One fresh hunk does not beat a stale one: a hunk from a point above the stale hunk's, which
+replaces some of the lines the stale one does and not all of them. It is an older translation
+of part of the passage. The passage hid it while it was fresh, and hides it still when it is
+stale: a stale hunk takes the place of every such hunk already accepted, if those are all it
+overlaps. A fresh hunk which replaces all the lines of the stale one translates them as they
+are now, and is shown.
+
 ## Storing
 
 To make a point's content some new lines, the content as it is rendered is diffed against them.
@@ -97,7 +104,14 @@ A check-in has a storing point and a **scope**: the points whose content may cha
 1. Record the content of every point below the storing point.
 2. Store the new content at the storing point.
 3. Visit the other points below it, parents first. Where a storage parent's content changed,
-   re-base the hunks stored there; a hunk whose lines were deleted is dropped.
+   re-base the hunks stored there; a hunk whose lines were deleted is dropped. Then carry the
+   passages the point showed, inherited ones too, from the old content to the new. Each one the
+   change makes stale must show what it showed before. An inherited hunk is carried from the
+   content it was written against, not from what the point showed. So a hunk which was losing,
+   or which was an orphan until a change beside its deleted lines joined them into one changed
+   region, can win once both are stale, and show an older translation or the reference's lines
+   it was widened to take in. Where that would happen, the stale passage is stored at the point,
+   in place of the point's own hunks which it overlaps, and as the most specific it is shown.
 4. **Pin** any point outside the scope whose content changed, by storing its old content there.
 5. Verify that the checked-out point's content is the new content, that nothing outside the
    scope changed, and that every stored hunk locates exactly once. If not, refuse.

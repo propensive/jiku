@@ -836,8 +836,16 @@ Order the candidates by these keys, in turn:
 3. the lesser `start` first;
 4. the earlier candidate (§9.5) first.
 
+A fresh placement `f` **gives way** to a stale placement `t` if `t`'s origin is below (§4)
+`f`'s and is not `f`'s, and the span of `f` does not contain the span of `t`: the span
+`[s, e)` of `f` contains the span `[t, u)` of `t` if `s <= t` and `u <= e`, and, where `f`'s
+span is empty, `t`'s is too. Such a placement is an earlier translation of part of what `t`
+replaces: it was not shown while `t` was fresh, and is not shown when `t` is stale.
+
 Take them in that order. A candidate which overlaps no placement yet accepted is **accepted**.
-A candidate which overlaps one is **rejected**. A rejected candidate is in **conflict** with
+A stale candidate which overlaps accepted placements, every one of which gives way to it, is
+accepted too, and each of them is accepted no longer.
+Any other candidate which overlaps one is **rejected**. A rejected candidate is in **conflict** with
 its **rival** — of the accepted placements it overlaps, the one accepted last — if their
 origins are not comparable (§4), they are both fresh or both stale, and their `shown` lines are
 not equal.
