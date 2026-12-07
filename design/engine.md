@@ -243,12 +243,47 @@ was written, its size, and what the filesystem knows it by.
   derive the same value, and either is kept.
 - **A store is kept softly**: the memory it takes is given up when it is wanted for anything
   else, and the store is then read again.
+- **Only the last two stores to be read are kept** (`Kept.limit`), and of those only the ones
+  whose directories are still there. A tool which asks about a store in a scratch copy of it,
+  a new one for each question, would otherwise leave a store behind for each, held until the
+  heap was full.
 
 The library is unchanged by this: `Workspace.open` reads a store, and keeps nothing.
 
-`check` derives every document at every point, which is more than can be held at once where
-the points are many: it derives a few documents at a time, each in a task of its own, and gives
-up what it derived of each when its points have been looked at (`Workspace.survey`).
+What is derived in a store is held for as long as the store is, and a command which is at work
+in a store holds it: so a command which derives every document, at many points, does not derive
+them in the store. `Workspace.severally` gives each document to its work in a store which has
+that document alone, a few documents at a time, each in a task of its own, and what was derived
+of one is given up when its work is done.
+
+- `check` derives every document at every point (`Workspace.survey`).
+- `export` derives every document at a point, and with `--along` at every value of an axis.
+  All that it keeps of a document is the texts it is to write, each different text once; it
+  writes nothing until every document has been derived, so an export which is refused has
+  written nothing. A store which is asked for the documents at one value after another, as a
+  tool asks which exports at each commit of a source, holds no more after the last than after
+  the first.
+
+## When the memory runs out
+
+The process has the heap Java gives it, a quarter of the machine's memory unless
+`JIKU_JAVA_OPTIONS` gives it another when it starts. A process whose heap is full does not
+fail in one way: whichever thread next wants memory fails, and that may be one which the
+answer to a command depends on, so that the command is never answered.
+
+So the heap is watched (`Heap`). When a collection leaves it nine-tenths full, the stores
+which are kept are given up; if it is still as full after another collection, the commands
+which are running are what fill it, and each is told so on its standard error (`↯/j.6.3`),
+and the process ends. The launcher ends each of those commands with the status 2, and starts
+another process for the next command. A command which finds the memory gone before the watch
+does says the same. `jiku restart` ends the process when it is asked to.
+
+The watch can be too late: memory which is taken quickly is gone before a collection has been
+seen to leave the heap full. The executable which `make jiku` builds therefore starts Java with
+`-XX:+ExitOnOutOfMemoryError`, so that such a process ends all the same, and is not left
+running without the threads it has lost; the launcher then says that it ended without an
+answer. A release's executable is built by the release script shared between repositories,
+which gives Java no options of the repository's own, so it has the watch alone.
 
 ## What wants doing
 
@@ -477,6 +512,7 @@ names; a new error is added to both.
 | `↯/j.5.2` | there is already a store in the directory |
 | `↯/j.6.1` | unrecognised command |
 | `↯/j.6.2` | a command was given the wrong operands |
+| `↯/j.6.3` | the background process ran out of memory |
 | `↯/j.7.1` | the git repository could not be read |
 | `↯/j.7.2` | a tag has more than one nearest ancestor among the axis's values |
 | `↯/j.7.3` | the repository has no such branch |

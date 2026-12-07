@@ -93,6 +93,7 @@ def timingCheckin(root: String, count: Int): Unit =
 @main
 def timingCommands(root: String, target: String): Unit =
   import strategies.throwUnsafely
+  import threads.virtualThreads
   def now: Long = java.lang.System.nanoTime
   def since(start: Long): String = ((now - start)/1000000L).toString+"ms"
   def say(text: String): Unit = java.lang.System.out.nn.println(text)
@@ -102,7 +103,8 @@ def timingCommands(root: String, target: String): Unit =
 
   store.space.points.each: point =>
     val begin = now
-    val count = Worktree.publish(store, point, target.tt+t"/"+store.name(point), false)
+    val count =
+      supervise(Worktree.publish(store, point, target.tt+t"/"+store.name(point), false))
     val exported = since(begin)
     val again = now
     val sum = Survey.sum(store, point)

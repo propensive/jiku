@@ -111,6 +111,8 @@ project j jiku
       summary  unrecognised command
     error 2
       summary  a command was given the wrong operands
+    error 3
+      summary  the background process ran out of memory
 
   subdivision 7
     summary  git: following a repository, and the source of an axis

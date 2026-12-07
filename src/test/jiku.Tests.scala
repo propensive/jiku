@@ -26,6 +26,7 @@ import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.sortingAlgorithms.timsort
 import soundness.strategies.throwUnsafely
+import soundness.threads.virtualThreads
 
 // Jiku's suite. Run with `make test` (fume) or `make test-plain`.
 object Tests extends Suite(m"Jiku tests"):
@@ -1387,7 +1388,6 @@ object Tests extends Suite(m"Jiku tests"):
       . assert(_ == (List(t"Something else."), t"↯/j.1.8", t"↯/j.1.8", t"↯/j.1.8", t"↯/j.1.8"))
 
       test(m"Documents derived in tasks of their own are as they are when derived in turn"):
-        import threads.virtualThreads
         val store = populated()
         val ready = Workspace.inspect(store.root)
         supervise(ready.prepare(ready.points))
@@ -1397,7 +1397,6 @@ object Tests extends Suite(m"Jiku tests"):
       . assert(_ == (true, 0, 6))
 
       test(m"A survey of a store finds the faults which deriving it all at once finds"):
-        import threads.virtualThreads
         val sound = Workspace.inspect(populated().root)
         val made = populated()
         Disk.write(t"${made.data}/_/guide/intro.md", t"Something else.\n", made.staging)
@@ -1459,14 +1458,14 @@ object Tests extends Suite(m"Jiku tests"):
       test(m"A strict export is refused while a document is stale"):
         val store = populated()
         val french = store.locate(store.space.root, List(t"fr", t"v2"))
-        code(Worktree.publish(store, french, t"${store.root}/out", true))
+        code(supervise(Worktree.publish(store, french, t"${store.root}/out", true)))
 
       . assert(_ == t"↯/j.4.11")
 
       test(m"An export writes the plain documents"):
         val store = populated()
         val french = store.locate(store.space.root, List(t"fr", t"v2"))
-        Worktree.publish(store, french, t"${store.root}/out", false)
+        supervise(Worktree.publish(store, french, t"${store.root}/out", false))
         Disk.read(t"${store.root}/out/guide/intro.md")
 
       . assert(_ == t"Installez-le.\n\nLancez-le.\n")
@@ -1669,7 +1668,7 @@ object Tests extends Suite(m"Jiku tests"):
         Worktree.checkin(store, Nil, false, false)
         val loaded = Workspace.load(store.root)
         val french = loaded.locate(loaded.space.root, List(t"fr"))
-        code(Worktree.publish(loaded, french, t"${store.root}/out", true))
+        code(supervise(Worktree.publish(loaded, french, t"${store.root}/out", true)))
 
       . assert(_ == t"↯/j.4.11")
 
@@ -2850,7 +2849,8 @@ object Tests extends Suite(m"Jiku tests"):
         val made = fixture()
         val store = patch(made)
         val out = t"${store.root}/../out"
-        val found = Worktree.publish(store, store.space.root, t"patch", out, false)
+        val found =
+          supervise(Worktree.publish(store, store.space.root, t"patch", out, false))
         val counts = found.map: published => (published.value, published.count)
         val none = Disk.read(t"$out/none/Main.scala")
         val one = Disk.read(t"$out/one/Main.scala")
@@ -2877,8 +2877,9 @@ object Tests extends Suite(m"Jiku tests"):
         val store = extra(added.value(t"patch", t"two", t"one"), t"two", Unset)
         val out = t"${store.root}/../changes"
         val whole = t"${store.root}/../whole"
-        val changes = Worktree.publish(store, store.space.root, t"patch", out, false, true)
-        val all = Worktree.publish(store, store.space.root, t"patch", whole, false)
+        val root = store.space.root
+        val changes = supervise(Worktree.publish(store, root, t"patch", out, false, true))
+        val all = supervise(Worktree.publish(store, root, t"patch", whole, false))
 
         ( changes.map { published => (published.value, published.count, published.removed) },
           all.map { published => (published.value, published.count, published.removed) },
@@ -2892,6 +2893,18 @@ object Tests extends Suite(m"Jiku tests"):
               List((t"none", 1, Nil), (t"one", 2, Nil), (t"two", 1, List(t"Extra.scala"))),
               first, patched, t"object Extra\n", false, patched, false )
 
+      test(m"An export leaves nothing derived in the store it is of"):
+        val store = patch(fixture())
+        val root = store.space.root
+        val along = supervise(Worktree.publish(store, root, t"patch", t"${store.root}/../a", false))
+        val one = supervise(Worktree.publish(store, root, t"${store.root}/../b", false))
+        val before = store.documents.map(store.dossier(_).derived).fold(0)(_ + _)
+        store.documents.each(store.content(_, root))
+        val after = store.documents.map(store.dossier(_).derived).fold(0)(_ + _)
+        (along.size, one, before, after > 0)
+
+      . assert(_ == (2, 1, 0, true))
+
       test(m"An export along an axis says how many documents want attention at each value"):
         val made = fixture()
         val store = patch(made)
@@ -2900,10 +2913,11 @@ object Tests extends Suite(m"Jiku tests"):
         val last = made.commits.last.or(t"")
         val (seen, point) = Sourcing.locate(store, store.space.root, List(last))
         val out = t"${store.root}/../wanting"
-        val found = Worktree.publish(seen, point, t"patch", out, false)
+        val found = supervise(Worktree.publish(seen, point, t"patch", out, false))
 
         val strict =
-          code(Worktree.publish(seen, point, t"patch", t"${store.root}/../strict", true))
+          code:
+            supervise(Worktree.publish(seen, point, t"patch", t"${store.root}/../strict", true))
 
         ( found.map { published => (published.value, published.wanting) },
           found.map { published => seen.work(seen.locate(point, List(published.value))).wanting },
@@ -2933,6 +2947,33 @@ object Tests extends Suite(m"Jiku tests"):
           changed.content(t"Other.scala", point), same )
 
       . assert(_ == (true, false, 2, true, List(t"object Other"), true))
+
+      test(m"Only the last stores to be read are kept, however many are read"):
+        val roots = List.range(0, Kept.limit + 1).map: index =>
+          val made = fixture()
+          patch(made)
+          made.store.root
+
+        val stores = roots.map(Kept.open(_))
+
+        def same(index: Int): Boolean =
+          Kept.open(roots.stdlib(index)) eq stores.stdlib(index)
+
+        // The first is read again when it is found not to be kept, so it is then the second
+        // which is forgotten.
+        (same(Kept.limit), same(0), same(1))
+
+      . assert(_ == (true, false, false))
+
+      test(m"A store which is no longer kept is read again"):
+        val made = fixture()
+        patch(made)
+        val kept = Kept.open(made.store.root)
+        Kept.clear()
+        val again = Kept.open(made.store.root)
+        (again eq kept, again.documents == kept.documents)
+
+      . assert(_ == (false, true))
 
       test(m"An axis with a source must be the last"):
         val store = fixture().store

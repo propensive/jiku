@@ -195,7 +195,7 @@ object Workspace:
       case Reason.Unworking              => Jiku.bolt(2, 10)
       case Reason.Tagged(_)              => Jiku.bolt(7, 11)
 
-  // How many documents `survey` derives at once.
+  // How many documents are derived at once, where each is derived apart from the others.
   private val abreast: Int = 4
 
   private def folder(root: Text): Text = t"$root/.jiku"
@@ -464,30 +464,38 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
 
     tasks.each: task => safely(task.await())
 
-  // Everything which makes the store invalid, as `faults` gives it. The documents are derived
-  // a few at a time, each in a task of its own, and what is derived of one is given up when
-  // its points have been looked at: every document derived at every point, and all of it held
-  // at once, is more than a store of many points leaves room for.
-  def survey()(using Monitor): List[Store.Error] raises Store.Error =
-    def apart(document: Text): List[Store.Error] | Store.Error =
+  // What `use` makes of each document, in the order of the documents: it is given a store
+  // which has that document alone, and in which nothing of it is yet derived. The documents
+  // are looked at a few at a time, each in a task of its own, and what is derived of one is
+  // given up when `use` has made its answer: every document derived at many points, and all
+  // of it held at once, is more than a store of many points leaves room for; and what is
+  // derived in the store itself is held for as long as the store is kept.
+  def severally[result](use: (Store, Text) => Tactic[Store.Error] ?=> result)(using Monitor)
+  :   List[result] raises Store.Error =
+
+    def apart(document: Text): Either[Store.Error, result] =
       val dossiers = Map[Text, Dossier]().define(document, dossier(document).copy())
       val alone = new Store(settings, space, dossiers, Nil, upstream)
 
       recover:
-        case error: Store.Error => error
+        case error: Store.Error => Left(error): Either[Store.Error, result]
 
-      . protect(alone.unplaced(List(document)))
+      . protect(Right(use(alone, document)): Either[Store.Error, result])
 
-    val found: List[List[Store.Error] | Store.Error] =
+    val found: List[Either[Store.Error, result]] =
       List.from(documents.stdlib.grouped(Workspace.abreast)).bind: group =>
         val tasks = List.from(group).map: document => (document, async(apart(document)))
         tasks.map: (document, task) => safely(task.await()).or(apart(document))
 
-    val unplaced = found.bind:
-      case error: Store.Error => abort(error)
-      case faults: List[Store.Error] @unchecked => faults
+    found.map:
+      case Left(error)   => abort(error)
+      case Right(result) => result
 
-    omitted + descents + unplaced
+  // Everything which makes the store invalid, as `faults` gives it: every document is derived
+  // at every point, each apart from the others.
+  def survey()(using Monitor): List[Store.Error] raises Store.Error =
+    val unplaced = severally { (alone, document) => alone.unplaced(List(document)) }
+    omitted + descents + unplaced.bind { faults => faults }
 
   // The store in which a document has the dossier given, with nothing written.
   def supposing(document: Text, dossier: Dossier): Workspace =

@@ -634,10 +634,23 @@ object Worktree:
 
   // Writes every document at a point, as its plain content, beneath a directory, and gives
   // their number. If `strict` is set, nothing is written while any of them wants attention.
-  def publish(store: Workspace, point: Point, directory: Text, strict: Boolean)
+  def publish(store: Workspace, point: Point, directory: Text, strict: Boolean)(using Monitor)
   :   Int raises Store.Error =
 
-    store.publish(point, Disk.path(directory), strict)
+    // Each document is derived apart, so that an export leaves nothing derived in the store:
+    // a store which is asked for the documents at one value after another would otherwise
+    // come to hold them all.
+    val found: List[(Optional[Data], Boolean)] = store.severally: (alone, document) =>
+      (alone.text(document, point), strict && alone.work(document, point).wanting)
+
+    val wanting = found.count(_(1))
+    if wanting > 0 then abort(Store.Error(Store.Reason.Wanting(wanting, store.name(point))))
+    val target = Disk.path(directory)
+
+    store.documents.zip(found).each: (document, made) =>
+      made(0).let(deposit(target, document, _))
+
+    found.count(_(0).present)
 
   // Each value of an axis, with the point which has it there and is otherwise as `point`.
   def along(store: Workspace, point: Point, axis: Text): List[(Text, Point)] raises Store.Error =
@@ -655,6 +668,11 @@ object Worktree:
 
     target.deposit(directory, document, data)
 
+  // What an export along an axis makes of one document at one value: its text, if it is to be
+  // written there; whether the value's parent has the document, and it has not; and whether
+  // the document wants attention there.
+  private case class Share(data: Optional[Data], removed: Boolean, wanting: Boolean)
+
   // Writes every document at each value of an axis, the other axes as at `point`, those of each
   // value beneath the directory of its name within `directory`, and says what was done at each.
   // If `strict` is set, nothing is written while any document wants attention at any of the
@@ -664,7 +682,9 @@ object Worktree:
   //
   // A value is looked at after its parent, and the text of a document whose lines are its
   // parent's is the parent's: most documents are the same at most values, and each different
-  // content is made into text once.
+  // content is made into text once. Each document is derived apart, at every value, and all
+  // that is kept of it is its texts: nothing is left derived in the store, and nothing is
+  // written until every document has been derived.
   def publish
     ( store:     Workspace,
       point:     Point,
@@ -672,74 +692,67 @@ object Worktree:
       directory: Text,
       strict:    Boolean,
       changes:   Boolean = false )
+    ( using Monitor )
   :   List[Published] raises Store.Error =
 
     val unknown = Store.Error(Store.Reason.Unknown(axis))
     val found = store.space.axes.filter(_.name == axis).head.or(abort(unknown))
     val points = along(store, point, axis)
-
-    def wanting(point: Point): Int =
-      store.documents.count: document => store.work(document, point).wanting
-
-    if strict then points.each: (value, point) =>
-      val count = wanting(point)
-      if count > 0 then abort(Store.Error(Store.Reason.Wanting(count, store.name(point))))
-
-    // What a value has of each document: its lines, their text, and whether the lines are
-    // other than those its parent has.
-    type Held = Map[Text, (List[Text], Data, Boolean)]
-
     val places: Map[Text, Point] = Map.from(points.stdlib)
-
-    val parents: Map[Text, Text] = found.values.fold(Map[Text, Text]()): (parents, value) =>
-      value.parent.lay(parents)(parents.define(value.name, _))
 
     val beneath: Map[Text, List[Text]] =
       found.values.reverse.fold(Map[Text, List[Text]]()): (beneath, value) =>
         value.parent.lay(beneath): parent =>
           beneath.define(parent, value.name :: beneath.at(parent).or(Nil))
 
-    def hold(value: Text, above: Optional[Held]): Held =
-      places.at(value).lay(Map[Text, (List[Text], Data, Boolean)]()): point =>
-        store.documents.fold(Map[Text, (List[Text], Data, Boolean)]()): (held, document) =>
-          store.content(document, point).lay(held): lines =>
-            val same: Optional[Data] = above.let(_.at(document)).let: (former, data, _) =>
-              if former == lines then data else Unset
+    // What a value has of a document: its lines, and their text.
+    type Held = Optional[(List[Text], Data)]
 
-            val data: Data = same.or(utf8Codepage.encoded(Store.text(lines)))
-            held.define(document, (lines, data, same.absent))
+    def shares(alone: Store, document: Text): Tactic[Store.Error] ?=> Map[Text, Share] =
+      // Each value after its parent, from the root.
+      @scala.annotation.tailrec
+      def walk(todo: List[(Text, Held)], done: Map[Text, Share]): Map[Text, Share] =
+        todo match
+          case (value, above) :: rest =>
+            val place = places.at(value)
 
-    // Each value after its parent, from the root.
-    @scala.annotation.tailrec
-    def walk(todo: List[(Text, Optional[Held])], done: Map[Text, Held]): Map[Text, Held] =
-      todo match
-        case (value, above) :: rest =>
-          val mine = hold(value, above)
-          val below = beneath.at(value).or(Nil).map: child => (child, mine: Optional[Held])
-          walk(below + rest, done.define(value, mine))
+            val mine: Held = place.let(alone.content(document, _)).let: lines =>
+              val same: Optional[Data] = above.let: (former, data) =>
+                if former == lines then data else Unset
 
-        case _ =>
-          done
+              (lines, same.or(utf8Codepage.encoded(Store.text(lines))))
 
-    val held = walk(List((found.root, Unset)), Map[Text, Held]())
+            val fresh = mine.lay(false): (lines, _) =>
+              above.lay(true) { (former, _) => former != lines }
+
+            val data = mine.let { (_, data) => if fresh || !changes then data else Unset }
+            val wanting = place.lay(false)(alone.work(document, _).wanting)
+            val share = Share(data, above.present && mine.absent, wanting)
+            val below = beneath.at(value).or(Nil).map: child => (child, mine)
+            walk(below + rest, done.define(value, share))
+
+          case _ =>
+            done
+
+      walk(List((found.root, Unset)), Map[Text, Share]())
+
+    val shared: List[(Text, Map[Text, Share])] = store.documents.zip(store.severally(shares))
+
+    if strict then points.each: (value, point) =>
+      val count = shared.count(_(1).at(value).lay(false)(_.wanting))
+      if count > 0 then abort(Store.Error(Store.Reason.Wanting(count, store.name(point))))
 
     points.map: (value, point) =>
       val target = Disk.path(t"$directory/${Store.folded(value)}")
-      val mine: Held = held.at(value).or(Map[Text, (List[Text], Data, Boolean)]())
 
-      val above: Held =
-        parents.at(value).let(held.at(_)).or(Map[Text, (List[Text], Data, Boolean)]())
+      val mine: List[(Text, Share)] = shared.bind: (document, shares) =>
+        shares.at(value).lay(Nil)(share => List((document, share)))
 
-      val written = store.documents.filter: document =>
-        mine.at(document).lay(false): (_, _, fresh) => fresh || !changes
+      val written = mine.filter(_(1).data.present)
+      written.each: (document, share) => share.data.let(deposit(target, document, _))
 
-      written.each: document =>
-        mine.at(document).let: (_, data, _) => deposit(target, document, data)
-
-      val removed = store.documents.filter: document =>
-        above.defines(document) && !mine.defines(document)
-
-      Published(value, written.size, removed, wanting(point))
+      Published
+        ( value, written.size, mine.filter(_(1).removed).map(_(0)), mine.count(_(1).wanting) )
 
   private def key(placement: Placement): (Point, List[Text]) =
     (placement.origin, placement.hunk.lines)
