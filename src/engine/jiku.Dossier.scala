@@ -39,6 +39,9 @@ case class Dossier
   private val unplaced: scala.collection.concurrent.TrieMap[Point, List[Int]] =
     scala.collection.concurrent.TrieMap()
 
+  // How many points the document has been derived at, and is held as it is there.
+  def derived: Int = memo.size
+
   def hold(point: Point, folio: Optional[Folio]): Dossier =
     Dossier(space, folio.lay(folios.omit(point))(folios.define(point, _)), source)
 

@@ -23,7 +23,6 @@ package jiku
 // Proscenium, as the Soundness modules themselves do.
 import proscenium.{List, Nil, `::`}
 import soundness.*
-import soundness.backstops.stackTraceBackstop
 import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.executives.completionsExecutive
@@ -97,6 +96,11 @@ object JikuTool:
 
   private val InstallCommand =
     Subcommand(t"install", t"install tab-completions into the shell", group = ToolGroup)
+
+  private val RestartCommand =
+    Subcommand
+      ( t"restart", t"stop the background process, so that the next command starts another",
+        group = ToolGroup )
 
   // `upgrade` is always accepted, but offered only while a newer release is known: its hidden
   // twin is what the dispatch matches otherwise (see `SelfUpgrade`).
@@ -226,6 +230,25 @@ object JikuTool:
   object UsageError extends Status(1, t"the command was not invoked correctly")
   object Refused extends Status(2, t"the store or the working tree did not allow the command")
 
+  // A command whose work runs out of memory says so, and the process which ran it ends: the
+  // command ends with it, with the status the launcher gives one whose process has gone.
+  private def exhausted()(using Stdio): Refused.type =
+    Kept.clear()
+    Err.println(Heap.notice)
+    Heap.exhausted()
+    Refused
+
+  // What becomes of an error which nothing else has caught: its stack trace, but for the
+  // process having run out of memory, which is said as it is wherever it is found.
+  private given backstop: Backstop = new Backstop:
+    def handle(error: Throwable)(using Stdio): Exit = error match
+      case _: OutOfMemoryError =>
+        exhausted()
+        Exit.Fail(2)
+
+      case _ =>
+        soundness.backstops.stackTraceBackstop.handle(error)
+
   // `arguments` carries flags alongside operands, so the operands are those which do not look
   // like flags.
   private def operands(arguments: List[Argument]): List[Argument] =
@@ -273,6 +296,7 @@ object JikuTool:
     // release: for a command which is run, and never for a tab-completion.
     summon[Cli] match
       case _: Invocation =>
+        Heap.watch()
         SelfUpgrade.report()
         SelfUpgrade.check()
 
@@ -377,6 +401,12 @@ object JikuTool:
 
       case DiffCommand() :: rest =>
         execute(attempt(diff(operands(rest).map(_()))))
+
+      case RestartCommand() :: _ =>
+        execute:
+          Out.println(t"The background process is stopped; the next command starts another")
+          resident.retire()
+          Exit.Ok
 
       case InstallCommand() :: _ =>
         execute(install())
@@ -712,6 +742,15 @@ object JikuTool:
           t"",
           t"Installs tab-completions for the shells it finds." )
 
+    case t"restart" =>
+      List
+        ( t"jiku restart",
+          t"",
+          t"Stops the background process which runs every command, and which keeps the stores",
+          t"it has read from one command to the next. The next command starts another, with",
+          t"the options for Java which JIKU_JAVA_OPTIONS then has: -Xmx4g gives it a heap of",
+          t"4 GB, where it would otherwise have a quarter of the machine's memory." )
+
     case t"upgrade" =>
       List
         ( t"jiku upgrade",
@@ -739,12 +778,19 @@ object JikuTool:
       Err.println(t"jiku: ${bolt.label} $message")
       Refused
 
-    recover:
-      case error: Store.Error     => refuse(error.bolt, Jiku.prose(error))
-      case error: Workspace.Error => refuse(error.bolt, Jiku.prose(error))
-      case error: Axis.Error      => refuse(error.bolt, Jiku.prose(error))
+    // The process's memory is watched while the command works, so that the command is told if
+    // it runs out; and where the command itself is what finds it gone, its work is over when
+    // that is caught here, and the store it was working in is no longer held by it.
+    try
+      Heap.attending(Err.println(_)):
+        recover:
+          case error: Store.Error     => refuse(error.bolt, Jiku.prose(error))
+          case error: Workspace.Error => refuse(error.bolt, Jiku.prose(error))
+          case error: Axis.Error      => refuse(error.bolt, Jiku.prose(error))
 
-    . protect(block)
+        . protect(block)
+
+    catch case error: OutOfMemoryError => exhausted()
 
   // The directory the command was run in: the client's, not the daemon's.
   private def here(using cli: Cli): Text = cli.workingDirectory.directory()
@@ -1136,9 +1182,11 @@ object JikuTool:
     t"jiku export <directory> [<value>…] [--along <axis> [--changes]] [--strict]"
 
   // With `along`, the documents at every value of that axis, the other axes as at the point,
-  // each value's in a directory of its name: one store serves them all, so what a value
-  // inherits is derived once, and not again for each value which inherits it. With `changes`
-  // as well, only the documents which differ from those at the value's parent are written.
+  // each value's in a directory of its name: each document is derived once for them all, so
+  // what a value inherits is not derived again for each value which inherits it. With
+  // `changes` as well, only the documents which differ from those at the value's parent are
+  // written. What an export derives is not kept: it is of every document, and a store which is
+  // asked for one value after another would come to hold them all.
   private def publish
     ( directory: Text,
       values:    List[Text],
@@ -1152,14 +1200,10 @@ object JikuTool:
     val target = if directory.starts(t"/") then directory else t"$here/$directory"
 
     along.lay:
-      store.prepare(List(point))
       val count = Worktree.publish(store, point, target, strict)
       Out.println(t"Exported ${documents(count)} at ${describe(store, point)} to $directory")
 
     . apply: name =>
-        val points = Worktree.along(store, point, name)
-        store.prepare(points.map(_(1)))
-
         Worktree.publish(store, point, name, target, strict, changes).each: published =>
           val folder = t"$directory/${Store.folded(published.value)}"
 

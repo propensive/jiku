@@ -50,8 +50,10 @@ jiku.jar: assembly
 
 # Package the repackaged JAR as a native executable for this machine with the pinned `xek` builder
 # (fetched into dist/xek and verified against etc/xek.tsv), requiring Java 25 as releases do.
+# Java is started so that a process which runs out of memory ends, rather than staying without the
+# threads it has lost (design/engine.md, "When the memory runs out").
 jiku: jiku.jar xek-fetch
-	dist/xek build --java-min 25 --java 25 jiku.jar jiku
+	dist/xek build --java-min 25 --java 25 --java-option -XX:+ExitOnOutOfMemoryError jiku.jar jiku
 
 # Fetch the pinned `xek` builder into dist/xek.
 xek-fetch:

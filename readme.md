@@ -56,6 +56,7 @@ jiku check                            # verify everything the store holds
 jiku migrate                          # make a store of an earlier format one of this format
 jiku install                          # tab-completions for the shell
 jiku upgrade                          # replace this executable with the newest release
+jiku restart                          # stop the background process; the next command starts another
 jiku --version                        # which version this is
 ```
 
@@ -174,6 +175,25 @@ jiku grid                 # every language at every release, at a glance
 
 A check-in of the source documents likewise says which translations it left with lines to
 translate or passages to check.
+
+## The background process
+
+The first command starts a Java process which stays, and runs every command after it: what it
+has read of a store, and derived in it, is there for the next command. It keeps the last two
+stores it was asked about, and gives those up when it wants the memory for something else. An
+export keeps nothing of what it derives.
+
+Its heap is the default for Java, a quarter of the machine's memory. `JIKU_JAVA_OPTIONS` gives
+the process other options when one is started, so it is set for the command which starts it:
+
+```
+jiku restart                          # stop the process which is running
+JIKU_JAVA_OPTIONS=-Xmx6g jiku status  # start another, with a heap of 6 GB
+```
+
+A process which runs out of memory says so on the standard error of each command it is
+running, with the code `↯/j.6.3`, and ends; those commands end with the status 2, and the next
+command starts another process.
 
 ## Reading a store from another program
 
