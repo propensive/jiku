@@ -94,6 +94,7 @@ def timingCheckin(root: String, count: Int): Unit =
 def timingCommands(root: String, target: String): Unit =
   import strategies.throwUnsafely
   import threads.virtualThreads
+  import probates.cancelProbate
   def now: Long = java.lang.System.nanoTime
   def since(start: Long): String = ((now - start)/1000000L).toString+"ms"
   def say(text: String): Unit = java.lang.System.out.nn.println(text)
@@ -191,6 +192,7 @@ def timingSync(root: String): Unit =
 def timingTasks(root: String): Unit =
   import strategies.throwUnsafely
   import threads.virtualThreads
+  import probates.cancelProbate
   def now: Long = java.lang.System.nanoTime
   def since(start: Long): String = ((now - start)/1000000L).toString+"ms"
 
@@ -242,6 +244,7 @@ def timingSourced(root: String, revisions: String*): Unit =
 def timingChain(root: String, axis: String, values: String*): Unit =
   import strategies.throwUnsafely
   import threads.virtualThreads
+  import probates.cancelProbate
   def now: Long = java.lang.System.nanoTime
   def since(start: Long): String = ((now - start)/1000000L).toString+"ms"
   def say(text: String): Unit = java.lang.System.out.nn.println(text)

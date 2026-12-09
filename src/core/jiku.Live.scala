@@ -20,7 +20,6 @@ package jiku
 
 import proscenium.{List, Nil}
 import soundness.*
-import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 
 // The live tree: the documents as they are being written, at the working value, in a directory

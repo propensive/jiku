@@ -31,7 +31,6 @@ import soundness.filesystemOptions.deleteRecursively
 import soundness.filesystemOptions.dereferenceSymlinks
 import soundness.filesystemOptions.moveAtomically
 import soundness.filesystemOptions.overwritePreexisting
-import soundness.pathInterfaces.pathOnLocal
 import soundness.sortingAlgorithms.timsort
 import soundness.systems.javaBaseSystem
 import soundness.textSanitizers.skipSanitizer
@@ -56,9 +55,23 @@ object Disk:
 
     . protect(block)
 
+  // The path which a text names. A path decoded by Soundness may have no `.` or `..` among its
+  // names, so these are resolved first, as written and without following symbolic links: a
+  // directory named relative to the one a command is run in, or to a store, may climb out of it.
+  def local(file: Text)(using Tactic[Path.Error]): Path on Local =
+    val names = file.cut(t"/").fold(List[Text]()): (names, name) =>
+      if name == t"" || name == t"." then names
+      else if name != t".." then name :: names
+      else names match
+        case last :: rest if last != t".." => rest
+        case _                             => if file.starts(t"/") then names else name :: names
+
+    val resolved = names.reverse.join(t"/")
+    (if file.starts(t"/") then t"/$resolved" else resolved).as[Path on Local]
+
   // The directory which a path names, as the reader takes a store's home.
   def path(directory: Text): Path on Local raises Store.Error =
-    access(directory)(directory.as[Path on Local])
+    access(directory)(local(directory))
 
   // The directory a file is in.
   def parent(file: Text): Text =
@@ -66,36 +79,36 @@ object Disk:
     parts.excerpt(0, parts.count { part => true } - 1).join(t"/")
 
   def exists(file: Text): Boolean raises Store.Error =
-    access(file)(file.as[Path on Local].existent())
+    access(file)(local(file).existent())
 
   def read(file: Text): Optional[Text] raises Store.Error = access(file):
-    val path = file.as[Path on Local]
+    val path = local(file)
     if path.existent() then path.read[Text] else Unset
 
   def directory(file: Text): Unit raises Store.Error = access(file):
-    val path = file.as[Path on Local]
+    val path = local(file)
     if !path.existent() then path.create[Directory](CreateFlag.Parents)
 
   // The file is written beside the store and moved into place, so that no reader sees part of it.
   def write(file: Text, content: Text, staging: Text): Unit raises Store.Error = access(file):
     directory(parent(staging))
-    val temporary = staging.as[Path on Local]
+    val temporary = local(staging)
     temporary.write(content)
-    temporary.moveTo(file.as[Path on Local])
+    temporary.moveTo(local(file))
 
   // Moves a file or a directory, into a directory which is made if it is not there.
   def move(source: Text, target: Text): Unit raises Store.Error = access(source):
     directory(parent(target))
-    source.as[Path on Local].moveTo(target.as[Path on Local])
+    local(source).moveTo(local(target))
 
   // Deletes a file, and each directory this leaves empty, as far as `within`.
   def remove(file: Text, within: Text): Unit raises Store.Error = access(file):
-    val path = file.as[Path on Local]
+    val path = local(file)
     if path.existent() then path.delete()
 
     def prune(directory: Text): Unit =
       if directory != within && directory.starts(within) then
-        val path = directory.as[Path on Local]
+        val path = local(directory)
 
         if path.existent() && path.children.to[List].nil then
           path.delete()
@@ -107,7 +120,7 @@ object Disk:
 
   // The names of the directories in a directory, in order; none if it does not exist.
   def directories(directory: Text): List[Text] raises Store.Error = access(directory):
-    val path = directory.as[Path on Local]
+    val path = local(directory)
 
     if !path.existent() then Nil else
       val names = path.children.to[List].bind: child =>
@@ -127,7 +140,7 @@ object Disk:
           case File      => List(t"$prefix${child.name}")
           case _         => Nil
 
-    val path = directory.as[Path on Local]
+    val path = local(directory)
     if !path.existent() then Nil else recur(path, t"").order: name => name
 
   // What tells whether a file, and everything beneath a directory, is as it was: for the file,
@@ -184,5 +197,5 @@ object Disk:
     directory(parent(file))
 
     access(file):
-      val path = file.as[Path on Local]
+      val path = local(file)
       path.open[File](Read & Write & Exclusive, OpenFlag.Create): handle ?=> block

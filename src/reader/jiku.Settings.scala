@@ -87,11 +87,11 @@ case class Settings(format: Int, tree: Text, axis: List[AxisEntry], live: Option
       axis.filter(_.source.absent).bind: entry => entry.value.filter(chosen).map((entry, _))
 
     among(_.working.or(false)) match
-      case Nil => among(_.branch.or(false)) match
+      case found :: _ => found
+
+      case _ => among(_.branch.or(false)) match
         case found :: Nil => found
         case _            => Unset
-
-      case found :: _ => found
 
   def space: Space raises Axis.Error = Space:
     axis.map: entry =>
