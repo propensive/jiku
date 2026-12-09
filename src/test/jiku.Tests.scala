@@ -24,6 +24,7 @@ import proscenium.{List, Nil}
 import soundness.*
 import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
+import soundness.probates.cancelProbate
 import soundness.sortingAlgorithms.timsort
 import soundness.strategies.throwUnsafely
 import soundness.threads.virtualThreads

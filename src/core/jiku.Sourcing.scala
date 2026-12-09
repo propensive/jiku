@@ -23,7 +23,6 @@ import soundness.*
 import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.gitBackends.soundnessGit
-import soundness.pathInterfaces.pathOnLocal
 import soundness.systems.javaBaseSystem
 
 // A git repository as the source of a sourced axis: what is read of it for the content at the
@@ -224,7 +223,7 @@ object Sourcing:
     private def tree(hash: Text): List[(Text, Text, Perusable.Kind)] raises Store.Error =
       trees.get(hash).getOrElse:
         reading:
-          val found = directory.as[Path on Local].open[Git.Repo](): repository ?=>
+          val found = Disk.local(directory).open[Git.Repo](): repository ?=>
             repository.treeAt(Git.Hash.unsafe(hash)).map: entry =>
               import Git.Object.Tree.Mode
 
@@ -241,7 +240,7 @@ object Sourcing:
     private def root(commit: Text): Text raises Store.Error =
       roots.get(commit).getOrElse:
         reading:
-          val found = directory.as[Path on Local].open[Git.Repo](): repository ?=>
+          val found = Disk.local(directory).open[Git.Repo](): repository ?=>
             repository.commitAt(Git.Hash.unsafe(commit)).tree.text
 
           roots(commit) = found
@@ -273,7 +272,7 @@ object Sourcing:
 
           kept.or:
             val found: Data = reading:
-              directory.as[Path on Local].open[Git.Repo](): repository ?=>
+              Disk.local(directory).open[Git.Repo](): repository ?=>
                 repository.blobAt(Git.Hash.unsafe(hash))
 
             blobs(hash) = java.lang.ref.SoftReference(found)
@@ -295,7 +294,7 @@ object Sourcing:
         val shallow: scala.collection.immutable.Set[Text] =
           ends.lay(Nil)(Store.lines(_)).stdlib.toSet
 
-        directory.as[Path on Local].open[Git.Repo](): repository ?=>
+        Disk.local(directory).open[Git.Repo](): repository ?=>
           def above(commit: Text): List[Text] = parents.get(commit).getOrElse:
             val found =
               if shallow(commit) then Nil
@@ -353,7 +352,7 @@ object Sourcing:
     // The hash of the commit which a revision names, if it names one.
     def resolve(revision: Text): Optional[Text] raises Store.Error =
       reading:
-        directory.as[Path on Local].open[Git.Repo](): repository ?=>
+        Disk.local(directory).open[Git.Repo](): repository ?=>
           repository.resolve(Git.Revision.unsafe(t"$revision^{commit}")).value.let(_.text)
 
     // Whether the repository has only the later part of its history.

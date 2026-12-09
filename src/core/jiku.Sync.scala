@@ -33,7 +33,6 @@ import soundness.filesystemOptions.dereferenceSymlinks
 import soundness.filesystemOptions.moveAtomically
 import soundness.filesystemOptions.overwritePreexisting
 import soundness.gitBackends.soundnessGit
-import soundness.pathInterfaces.pathOnLocal
 import soundness.sortingAlgorithms.timsort
 import soundness.systems.javaBaseSystem
 
@@ -88,7 +87,7 @@ object Sync:
       case error: Path.Error => Workspace.Error(Workspace.Reason.Repository(Jiku.prose(error)))
 
     . protect:
-        root.as[Path on Local].open[Git.Worktree](): worktree ?=>
+        Disk.local(root).open[Git.Worktree](): worktree ?=>
           val head = worktree.head().value match
             case Git.Head.Attached(branch, _) => branch.text
             case _                            => Unset
@@ -228,8 +227,8 @@ object Sync:
             case error: Path.Error => failed(error)
 
           . protect:
-              val target = t"$directory/${Store.folded(name)}".as[Path on Local]
-              source.as[Path on Local].moveTo(target)
+              val target = Disk.local(t"$directory/${Store.folded(name)}")
+              Disk.local(source).moveTo(target)
 
         else if child != Store.records then
           move(source)

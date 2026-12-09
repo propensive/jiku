@@ -34,6 +34,7 @@ import soundness.errorDiagnostics.emptyDiagnostics
 def retention(home: String, copies: Int, axis: String, values: String*): Unit =
   import strategies.throwUnsafely
   import threads.virtualThreads
+  import probates.cancelProbate
   import java.nio.file as jnf
 
   def say(text: String): Unit = java.lang.System.out.nn.println(text)
