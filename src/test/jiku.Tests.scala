@@ -2415,24 +2415,32 @@ object Tests extends Suite(m"Jiku tests"):
       . assert(_ == List(t"0.3.0", t"1.2.3"))
 
     suite(m"Following a git repository"):
-      // A history: one, two and three in a line; side, beside two; and merge, of two and side.
+      // A history: one, two and three in a line; side, beside two; merge, of two and side; and
+      // spur, beside three.
       val one = t"1111111111111111111111111111111111111111"
       val two = t"2222222222222222222222222222222222222222"
       val three = t"3333333333333333333333333333333333333333"
       val side = t"5555555555555555555555555555555555555555"
       val merge = t"9999999999999999999999999999999999999999"
+      val spur = t"6666666666666666666666666666666666666666"
 
       def parents(commit: Text): List[Text] =
         if commit == two || commit == side then List(one)
-        else if commit == three then List(two)
+        else if commit == three || commit == spur then List(two)
         else if commit == merge then List(two, side)
         else Nil
 
       def ancestor(upper: Text, lower: Text): Boolean =
         parents(lower).exists: parent => parent == upper || ancestor(upper, parent)
 
-      def refs(tags: List[(Text, Text)], tip: Text): Sync.Refs =
-        Sync.Refs(tags, List((t"main", tip)), t"main", ancestor)
+      def refs
+        ( tags:    List[(Text, Text)],
+          tip:     Text,
+          remotes: List[(Text, Text, Text)] = Nil,
+          head:    Optional[Text]           = Unset )
+      :   Sync.Refs =
+
+        Sync.Refs(tags, List((t"main", tip)), t"main", ancestor, remotes, head)
 
       def code(block: => Any): Text =
         try
@@ -2451,7 +2459,8 @@ object Tests extends Suite(m"Jiku tests"):
           val label = value.label.or(if value.branch.or(false) then t"(branch)" else t"-")
           (value.name, value.parent.or(t"-"), label)
 
-      val early = refs(List((t"v1", one), (t"v2", two), (t"nightly", two)), three)
+      val first = List((t"v1", one), (t"v2", two), (t"nightly", two))
+      val early = refs(first, three)
 
       test(m"A pattern takes the tags it matches"):
         List(Sync.takes(t"v*", t"v1.0"), Sync.takes(t"v*", t"nightly"), Sync.takes(t"*", t"x"),
@@ -2577,15 +2586,112 @@ object Tests extends Suite(m"Jiku tests"):
                 (t"main", t"333333333333", t"(branch)") ),
             3 )
 
+      // A store which follows `early`, with something checked in at `main`.
+      def written(): Workspace =
+        val store = Sync(fixture(), t"release", early, Nil)(0)
+        Worktree.checkout(store, store.locate(store.space.root, List(t"main")), false)
+        Disk.write(t"${store.tree}/notes.md", t"First.\n", store.staging)
+        Worktree.checkin(store, Nil, false, false)
+        Workspace.load(store.root)
+
+      val later = List((t"v1", one), (t"v2", two), (t"v3", three))
+
+      def notes(store: Workspace, value: Text): Optional[List[Text]] =
+        store.dossier(t"notes.md").content(store.locate(store.space.root, List(value)))
+
+      test(m"A branch which is behind its tag here is released by the commit checked out"):
+        val (synced, said) = Sync(written(), t"release", refs(later, two, Nil, three), Nil)
+        (values(synced).excerpt(3, 5), notes(synced, t"v2"), notes(synced, t"v3"), said.head)
+
+      . assert: result =>
+          result == (
+            List
+              ( (t"333333333333", t"222222222222", t"v3"),
+                (t"main", t"333333333333", t"(branch)") ),
+            Unset, List(t"First."), t"released main as v3; main now follows v3" )
+
+      test(m"A branch which is behind its tag here is released by a remote's branch"):
+        val remotes = List((t"origin", t"main", three), (t"origin", t"other", side))
+        val (synced, said) = Sync(written(), t"release", refs(later, two, remotes, side), Nil)
+        (values(synced).excerpt(3, 5), notes(synced, t"v3"), said.head)
+
+      . assert: result =>
+          result == (
+            List
+              ( (t"333333333333", t"222222222222", t"v3"),
+                (t"main", t"333333333333", t"(branch)") ),
+            List(t"First."), t"released main as v3; main now follows v3" )
+
+      test(m"The commit checked out releases no branch which has gone another way"):
+        val (synced, said) = Sync(written(), t"release", refs(later, spur, Nil, three), Nil)
+        (values(synced).excerpt(3, 5), notes(synced, t"v3"), said)
+
+      . assert: result =>
+          result == (
+            List
+              ( (t"333333333333", t"222222222222", t"v3"),
+                (t"main", t"222222222222", t"(branch)") ),
+            Unset,
+            List
+              ( t"added v3 beneath v2",
+                t"warning: v3 is empty, beside main which holds text: 333333333333 was not found "+
+                  t"to be on main, with HEAD at 333333333333, main at 666666666666" ) )
+
+      test(m"The commit checked out does not choose between two branches"):
+        def both(tags: List[(Text, Text)]): Sync.Refs =
+          Sync.Refs(tags, List((t"main", two), (t"next", two)), t"main", ancestor, Nil, three)
+
+        val store = Sync(written(), t"release", both(first), List(t"next"))(0)
+        val (synced, said) = Sync(store, t"release", both(later), Nil)
+        (values(synced).excerpt(3, 6), said.size)
+
+      . assert: result =>
+          result == (
+            List
+              ( (t"333333333333", t"222222222222", t"v3"),
+                (t"main", t"222222222222", t"(branch)"),
+                (t"next", t"222222222222", t"(branch)") ),
+            2 )
+
+      test(m"A tag beside a branch is put before it, and says so if the branch holds anything"):
+        val tags = first + List((t"v2.1", spur))
+        val empty = Sync(fixture(), t"release", early, Nil)(0)
+
+        ( values(Sync(written(), t"release", refs(tags, three, Nil, three), Nil)(0)).excerpt(3, 5),
+          Sync(written(), t"release", refs(tags, three, Nil, three), Nil)(1),
+          Sync(empty, t"release", refs(tags, three, Nil, three), Nil)(1) )
+
+      . assert: result =>
+          result == (
+            List
+              ( (t"666666666666", t"222222222222", t"v2.1"),
+                (t"main", t"222222222222", t"(branch)") ),
+            List
+              ( t"added v2.1 beneath v2",
+                t"warning: v2.1 is empty, beside main which holds text: 666666666666 was not "+
+                  t"found to be on main, with HEAD at 333333333333, main at 333333333333" ),
+            List(t"added v2.1 beneath v2") )
+
+      test(m"A branch is tracked from the furthest of its tips"):
+        val remotes = List((t"origin", t"main", three))
+        values(Sync(fixture(), t"release", refs(first, one, remotes), Nil)(0)).last
+
+      . assert(_ == (t"main", t"222222222222", t"(branch)"))
+
       test(m"A tag with two nearest ancestors is refused, and may be given its parent"):
         val tags = List((t"v1", one), (t"v2", two), (t"v2-side", side))
         val store = Sync(fixture(), t"release", refs(tags, three), Nil)(0)
         val merged = refs(tags + List((t"v4", merge)), three)
 
         ( code(Sync(store, t"release", merged, Nil)),
-          values(Sync.pin(store, t"release", t"v4", t"v2", merged)).last )
+          values(Sync.pin(store, t"release", t"v4", t"v2", merged)).excerpt(4, 6) )
 
-      . assert(_ == (t"↯/j.7.2", (t"999999999999", t"222222222222", t"v4")))
+      . assert: result =>
+          result == (
+            t"↯/j.7.2",
+            List
+              ( (t"999999999999", t"222222222222", t"v4"),
+                (t"main", t"222222222222", t"(branch)") ) )
 
       test(m"Only an axis which follows the repository can be synchronized"):
         val root = java.nio.file.Files.createTempDirectory("jiku").nn.toString.nn.tt
@@ -2794,6 +2900,51 @@ object Tests extends Suite(m"Jiku tests"):
         (values, synced.content(t"Main.scala", point), notes.size, tracked)
 
       . assert(_ == (List(t"v1", t"v2"), Store.lines(second), 1, t"↯/j.7.10"))
+
+      test(m"A repository's remotes' branches and the commit checked out are read"):
+        val made = fixture()
+        val clone = t"${made.upstream}-clone"
+        git(made.upstream, t"clone", t"-q", made.upstream, clone)
+        git(clone, t"checkout", t"-q", t"--detach")
+        git(clone, t"branch", t"-f", t"main", made.commits.head.or(t""))
+        val three = made.commits.last
+
+        Sync.reading(clone): refs =>
+          ( refs.head, refs.tip == three, refs.tips(t"main").map(_(0)),
+            refs.tips(t"main").map(_(1)) == List(made.commits.head.or(t""), three),
+            refs.remotes.map(_(1)).stdlib.sortBy(_.s).map(_.s),
+            refs.ancestor(made.commits.head.or(t""), refs.tip.or(t"")) )
+
+      . assert: result =>
+          result ==
+            (Unset, true, List(t"main", t"origin/main"), true, scala.List("main", "other"), true)
+
+      test(m"A sync on another branch at the tag releases a branch which is behind here"):
+        val root = java.nio.file.Files.createTempDirectory("jiku").nn.toString.nn.tt
+        git(root, t"init", t"-q", t"-b", t"main")
+        write(t"$root/readme.md", t"Read me.\n")
+        git(root, t"add", t".")
+        git(root, t"commit", t"-q", t"-m", t"One")
+        git(root, t"tag", t"v1")
+        val made = Workspace.init(root, t"docs").axis(t"release", t"start", t"git", t"v*")
+        val store = Sync.reading(root)(Sync(made, t"release", _, Nil))(0)
+        Worktree.checkout(store, store.locate(store.space.root, List(t"main")), false)
+        Disk.write(t"${store.tree}/notes.md", t"First.\n", store.staging)
+        Worktree.checkin(store, Nil, false, false)
+        git(root, t"add", t".")
+        git(root, t"commit", t"-q", t"-m", t"Two")
+        git(root, t"tag", t"v2")
+        git(root, t"checkout", t"-q", t"-b", t"sync")
+        git(root, t"branch", t"-f", t"main", t"v1")
+        val (synced, said) = Sync.reading(root)(Sync(Workspace.load(root), t"release", _, Nil))
+
+        def notes(value: Text): Optional[List[Text]] =
+          synced.dossier(t"notes.md").content(synced.locate(synced.space.root, List(value)))
+
+        (said.head, notes(t"v1"), notes(t"v2"), synced.entry(t"release").lay(Nil)(_.value).size)
+
+      . assert: result =>
+          result == (t"released main as v2; main now follows v2", Unset, List(t"First."), 4)
 
       test(m"A commit which a shallow history does not join to the root is refused"):
         val made = fixture()

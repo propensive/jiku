@@ -41,15 +41,28 @@ import soundness.systems.javaBaseSystem
 // value whose commit is an ancestor of it. A branch which the axis tracks has a value of its
 // own name for what is not yet released on it. When a new tag is found on that branch, the
 // branch's value becomes the tag's, with everything stored at it, and a new, empty value takes
-// its place beneath: what was checked in since the last release is what was released.
+// its place beneath: what was checked in since the last release is what was released. The tag
+// is on the branch if the branch has it, here or as some remote has it, or if the commit which
+// is checked out has it: the branch here need not be up to date, nor checked out.
 object Sync:
   // What a sync needs of a repository: its tags and branches, each with its commit's hash,
-  // the branch which is checked out, and whether one commit is an ancestor of another.
+  // the branch which is checked out, and whether one commit is an ancestor of another; and
+  // each remote's branches, as they were last fetched, and the commit which is checked out.
   case class Refs
     ( tags:     List[(Text, Text)],
       branches: List[(Text, Text)],
       head:     Optional[Text],
-      ancestor: (Text, Text) => Boolean )
+      ancestor: (Text, Text) => Boolean,
+      remotes:  List[(Text, Text, Text)] = Nil,
+      tip:      Optional[Text]           = Unset ):
+
+    // Every commit which is a tip of a branch of a name, with what has it there: the branch
+    // itself first, then each remote's.
+    def tips(name: Text): List[(Text, Text)] =
+      val remote = remotes.filter(_(1) == name).map: (remote, branch, hash) =>
+        (t"$remote/$branch", hash)
+
+      branches.filter(_(0) == name) + remote
 
   // Whether a name is one the pattern takes: `*` stands for any run of characters.
   def takes(pattern: Text, name: Text): Boolean =
@@ -92,13 +105,39 @@ object Sync:
             case Git.Head.Attached(branch, _) => branch.text
             case _                            => Unset
 
+          val tip = worktree.head().value.commit.let(_.text)
           val tags = worktree.tags().value.to[List].map: (tag, hash) => (tag.text, hash.text)
 
           val branches = worktree.branches().value.to[List].map: (branch, hash) =>
             (branch.text, hash.text)
 
+          // A remote's branch is `refs/remotes/<remote>/<branch>`, and either name may have
+          // a `/` in it: the remote is the longest of the remotes' names which begins it.
+          val remotes: List[(Text, Text, Text)] =
+            val names = worktree.remotes().value.map(_.name)
+            val prefix = t"refs/remotes/"
+
+            worktree.refs().value.to[List].bind: (ref, hash) =>
+              val name = ref.encode
+
+              if !name.starts(prefix) then Nil else
+                val rest = name.skip(prefix.length)
+
+                val known = names.filter { remote => rest.starts(t"$remote/") }.fold(t""):
+                  (longest, next) => if next.length > longest.length then next else longest
+
+                val remote = if known != t"" then known else rest.cut(t"/") match
+                  case first :: _ => first
+                  case _          => rest
+
+                val branch = rest.skip(remote.length + 1)
+                if branch == t"" || branch == t"HEAD" then Nil
+                else List((remote, branch, hash.text))
+
           // The history beneath every tag and branch is read once: each commit's parents. The
-          // branches' histories are read whole; what a tag adds is read a commit at a time.
+          // branches' histories are read whole; what a tag, a remote's branch or the commit
+          // checked out adds is read a commit at a time.
+          val others = tags.map(_(1)) + remotes.map(_(2)) + tip.lay(Nil)(List(_))
           val parents = scala.collection.mutable.HashMap[Text, scala.List[Text]]()
 
           branches.each: (branch, tip) =>
@@ -106,7 +145,7 @@ object Sync:
               worktree.log(Git.Revision.unsafe(tip)).value.each: commit =>
                 parents(commit.commit.text) = commit.parents.stdlib.toList.map(_.text)
 
-          tags.each: (tag, hash) =>
+          others.each: hash =>
             val todo = scala.collection.mutable.Stack[Text](hash)
 
             @tailrec
@@ -128,7 +167,7 @@ object Sync:
           // Which of the tagged commits and branch tips each commit has beneath it, itself
           // included: a set of bits, made for each commit from its parents', parents first.
           val marked: scala.Array[Text] =
-            (tags.stdlib.map(_(1)) ++ branches.stdlib.map(_(1))).distinct.toArray
+            (others.stdlib ++ branches.stdlib.map(_(1))).distinct.toArray
 
           val bit = scala.collection.mutable.HashMap[Text, Int]()
           marked.indices.foreach: index => bit(marked(index)) = index
@@ -180,7 +219,7 @@ object Sync:
                     ( (upper, lower),
                       worktree.isAncestor(Git.Hash.unsafe(upper), Git.Hash.unsafe(lower)) )
 
-          block(Refs(tags, branches, head, ancestor))
+          block(Refs(tags, branches, head, ancestor, remotes, tip))
 
   // The nearest of the axis's commits which are ancestors of a commit, or the commit itself if
   // `inclusive` is set: the root's name if there is none.
@@ -249,11 +288,18 @@ object Sync:
     val renamed = store.adopt(store.settings.copy(axis = entries), place)
     if old != name then renamed.inscribe() else renamed
 
-  private[jiku] def add(store: Workspace, axis: Text, value: ValueEntry)
+  // The store in which an axis has one more value: the last of them, or the one before the
+  // value named, since an axis's values are shown in the order in which it has them.
+  private[jiku] def add
+    ( store: Workspace, axis: Text, value: ValueEntry, before: Optional[Text] = Unset )
   :   Workspace raises Store.Error raises Workspace.Error raises Axis.Error =
 
     val entries = store.settings.axis.map: entry =>
-      if entry.name == axis then entry.copy(value = entry.value + List(value)) else entry
+      if entry.name != axis then entry else
+        val values = before.lay(entry.value + List(value)): name =>
+          entry.value.bind: other => if other.name == name then List(value, other) else List(other)
+
+        entry.copy(value = values)
 
     store.adopt(store.settings.copy(axis = entries))
 
@@ -304,20 +350,43 @@ object Sync:
       val title = label.cut(t" ").head
       val parent = nearest(store, entry, hash, refs, false, title)
 
-      // A branch whose unreleased value lies between that parent and this commit is released.
-      val released = entry.value.filter: value =>
-        value.branch.or(false) && value.parent == parent && refs.branches.exists: (branch, tip) =>
-          branch == value.name && (tip == hash || refs.ancestor(hash, tip))
+      // The branches whose unreleased values are beneath that parent.
+      val beside = entry.value.filter: value => value.branch.or(false) && value.parent == parent
+      def beneath(tip: Text): Boolean = tip == hash || refs.ancestor(hash, tip)
+      def behind(tip: Text): Boolean = tip == hash || refs.ancestor(tip, hash)
 
+      // A branch whose unreleased value lies between that parent and this commit is released:
+      // one which has the commit, here or as a remote has it. The branch here may be behind,
+      // so the commit which is checked out will do as well, whose store this is: but only for
+      // the one branch beneath that parent, and only if that branch is nowhere on another
+      // course than the commit's.
+      val released = beside.filter: value =>
+        val named = refs.tips(value.name).map(_(1))
+
+        named.exists(beneath) ||
+          beside.size == 1 && !named.exists(!behind(_)) && refs.tip.lay(false)(beneath)
+
+      def held(value: Text): Boolean = store.dossiers.values.to[List].exists: dossier =>
+        dossier.folios.keys.to[List].exists: point => point.coordinates.at(axis) == value
+
+      // A tag which no branch is released as is a value with nothing at it, before the branches
+      // beneath its parent, as its commit is. If one of those holds anything, that is likely
+      // what was tagged, and the sync says where it looked.
       def added: (Workspace, List[Text]) =
         val entry = ValueEntry(store.hashed(hash), parent, label = label, commit = hash)
         val note = t"added $title beneath ${store.title(axis, parent)}"
-        (add(store, axis, entry), notes + List(note))
+
+        val warnings = beside.filter { value => held(value.name) }.map: value =>
+          val consulted = refs.tip.lay(Nil) { tip => List((t"HEAD", tip)) } + refs.tips(value.name)
+          val places = consulted.map { (name, tip) => t"$name at ${tip.keep(12)}" }.join(t", ")
+          val where = if consulted.nil then t"no branch of that name was found" else t"with $places"
+
+          t"warning: $title is empty, beside ${value.name} which holds text: ${hash.keep(12)} was "+
+            t"not found to be on ${value.name}, $where"
+
+        (add(store, axis, entry, beside.head.let(_.name)), notes + List(note) + warnings)
 
       released.head.lay(added): branch =>
-        val held = store.dossiers.values.to[List].exists: dossier =>
-          dossier.folios.keys.to[List].exists: point => point.coordinates.at(axis) == branch.name
-
         val name = store.hashed(hash)
 
         val renamed =
@@ -328,7 +397,7 @@ object Sync:
         val note = t"released ${branch.name} as $title; ${branch.name} now follows $title"
 
         val caution = t"warning: everything checked in at ${branch.name} is now part of $title"
-        val warning = if held then List(caution) else Nil
+        val warning = if held(branch.name) then List(caution) else Nil
 
         (fresh, notes + List(note) + warning)
 
@@ -350,7 +419,16 @@ object Sync:
         abort(Workspace.Error(Workspace.Reason.ValueExists(other.name, branch)))
 
       def unknown: Nothing = abort(Workspace.Error(Workspace.Reason.Branch(branch)))
-      val tip = refs.branches.filter(_(0) == branch).head.let(_(1)).or(unknown)
+
+      // The branch's tip is the furthest on of those it has, here and at each remote, and of
+      // the commit checked out if that is on it: the branch's own, here, if none is.
+      val here = if refs.head == branch then refs.tip.lay(Nil)(List(_)) else Nil
+      val tips = refs.tips(branch).map(_(1)) + here
+
+      val furthest = tips.filter: tip =>
+        !tips.exists { other => other != tip && !refs.ancestor(other, tip) }
+
+      val tip = furthest.head.or(tips.head.or(unknown))
 
       val parent = nearest(store, git(store, axis), tip, refs, true, branch)
 
@@ -376,4 +454,6 @@ object Sync:
     if entry.value.exists(_.commit == hash)
     then abort(Workspace.Error(Workspace.Reason.ValueExists(axis, tag)))
 
-    add(store, axis, ValueEntry(store.hashed(hash), above, label = tag, commit = hash)).inscribe()
+    val beside = entry.value.filter { value => value.branch.or(false) && value.parent == above }
+    val pinned = ValueEntry(store.hashed(hash), above, label = tag, commit = hash)
+    add(store, axis, pinned, beside.head.let(_.name)).inscribe()

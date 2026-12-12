@@ -71,7 +71,8 @@ jiku checkout v2.4.0                     # a value is named by its tag
 Each tag is a value beneath its nearest tagged ancestor, stored by its commit's hash. The
 tracked branch has a value of its own name for what is not yet released. When a new tag is
 found on the branch, that value becomes the tag's, with everything checked in at it, and the
-branch starts again beneath it.
+branch starts again beneath it. The branch need not be checked out, nor up to date: a tag which
+the commit checked out has, or a remote's branch of that name, is on it.
 
 An axis can instead take its content from a git repository, so that the store holds only what
 is built on top of it:
