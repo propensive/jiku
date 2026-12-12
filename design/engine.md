@@ -334,6 +334,20 @@ branch's name is put beneath it. So what was checked in on the branch since the 
 what was released; anything checked in after the tag was made, and before the sync, is part of
 it too, and the sync says so.
 
+The tag is on the branch if a branch of that name has the tag's commit at or beneath its tip:
+the branch of the repository, or a remote's as it was last fetched. The branch of the
+repository is often behind, since a sync is seldom run on the branch it releases, so the commit
+which is checked out will do in its place: the store is that commit's, and what it holds at the
+branch's value is what was tagged. That holds only where one branch alone has its value beneath
+the tag's parent, and only where no branch of its name has gone another way than to the tag. A
+branch is first tracked from the furthest on of the same tips.
+
+A tag which is on no tracked branch is a value with nothing at it, put before the branches
+beneath its parent, as its commit is before their tips. If one of those branches holds
+anything, the sync warns that the new value is empty beside it, and says where each reference
+it looked at points: a tag beside a branch is right for a release made from another line, and
+wrong for one which the branch was not found to have.
+
 A sync adds values and renames one; by invariant 6 it changes no content. The renamed value's
 directory is renamed wherever it is: within the directory of each point, on the earlier axes,
 at which something is stored at the value. A branch whose name a value of another axis has is
