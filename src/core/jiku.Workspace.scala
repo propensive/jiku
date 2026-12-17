@@ -20,6 +20,7 @@ package jiku
 
 import proscenium.{List, Nil, Map}
 import soundness.*
+import soundness.dysasymptotics.linearEdit
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.filesystemBackends.javaBaseFilesystem
 import soundness.probates.cancelProbate

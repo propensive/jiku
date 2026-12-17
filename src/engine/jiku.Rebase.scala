@@ -29,7 +29,7 @@ import soundness.sortingAlgorithms.timsort
 // or which corresponds to it at another point. It is the one primitive by which a hunk is
 // inherited along an axis and by which stored hunks follow a change to their storage parent.
 object Rebase:
-  enum Outcome:
+  enum Outcome derives Discernible:
     // The hunk applies as written, its replaced lines beginning at `start` of the new content.
     case Fresh(start: Int, hunk: Hunk)
 

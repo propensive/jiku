@@ -20,11 +20,12 @@ package jiku
 
 import proscenium.{List, Map, `::`}
 import soundness.*
+import soundness.dysasymptotics.linearEdit
 import soundness.sortingAlgorithms.timsort
 
 // One value on each axis, keyed by the axis's name. A point of a `Space` is total: it names a
 // value for every axis.
-case class Point(coordinates: Map[Text, Text]):
+case class Point(coordinates: Map[Text, Text]) derives Discernible:
   def apply(axis: Axis): Text = coordinates.at(axis.name).or(axis.root)
   def move(axis: Axis, value: Text): Point = Point(coordinates.define(axis.name, value))
 

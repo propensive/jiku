@@ -34,7 +34,8 @@ case class Hunk
     after:    List[Text] = Nil,
     former:   List[Text] = Nil,
     start:    Boolean    = false,
-    end:      Boolean    = false ):
+    end:      Boolean    = false )
+derives Discernible:
 
   def stale: Boolean = !former.nil
   def insertion: Boolean = replaced.nil
