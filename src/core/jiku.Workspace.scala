@@ -306,20 +306,21 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
   // in this one. The two must have one configuration, and one source, for any to be shared.
   def sharing(former: Workspace): Workspace =
     if former.settings != settings || former.upstream != upstream then this else
-      val shared = documents.fold(dossiers): (shared, document) =>
-        former.dossiers.at(document).lay(shared): other =>
-          if other.folios == dossier(document).folios then shared.define(document, other)
-          else shared
+      val shared = Map.thaw(dossiers)
 
-      Workspace(root, new Store(settings, former.space, shared, omitted, upstream))
+      documents.each: document =>
+        former.dossiers.at(document).let: other =>
+          if other.folios == dossier(document).folios then shared(document) = other
+
+      Workspace(root, new Store(settings, former.space, Map.freeze(shared), omitted, upstream))
 
   // The point which `from` becomes when moved to each value given, as `axis=value`, or as a
   // value alone where one axis has it.
   def locate(from: Point, values: List[Text]): Point raises Store.Error = point(values, from)
 
-  // The store in which a document has the dossier given; the files of each point whose folio
-  // differs are written, or deleted.
-  def save(document: Text, updated: Dossier): Workspace raises Store.Error =
+  // Writes, or deletes, the files of each point at which the folio of the dossier given
+  // differs from that of the dossier which the store has for the document.
+  private[jiku] def record(document: Text, updated: Dossier): Unit raises Store.Error =
     val former = dossier(document)
 
     points.each: point =>
@@ -340,8 +341,36 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
 
           Disk.write(path, Store.text(content), staging)
 
-    val present = updated.folios.keys.to[List].nil
-    holding(if present then dossiers.omit(document) else dossiers.define(document, updated))
+  // A dossier which has no folio is not kept: its document is one the store has no record of.
+  private def vacant(dossier: Dossier): Boolean = dossier.folios.keys.to[List].nil
+
+  // The store in which a document has the dossier given; the files of each point whose folio
+  // differs are written, or deleted.
+  def save(document: Text, updated: Dossier): Workspace raises Store.Error =
+    record(document, updated)
+    holding(if vacant(updated) then dossiers.omit(document) else dossiers.define(document, updated))
+
+  // The store in which each document given has the dossier given with it, as a `save` of each
+  // in turn leaves it, with nothing written: the map of dossiers is copied once for them all,
+  // where it would be copied for each. No document is given twice.
+  private[jiku] def keeping(updates: List[(Text, Dossier)]): Workspace =
+    if updates.nil then this else
+      val kept = Map.thaw(dossiers)
+
+      updates.each: (document, updated) =>
+        if vacant(updated) then kept.remove(document) else kept(document) = updated
+
+      holding(Map.freeze(kept))
+
+  // As `save`, for several documents at once, no document being given twice.
+  def save(updates: List[(Text, Dossier)]): Workspace raises Store.Error =
+    updates.each: (document, updated) => record(document, updated)
+    keeping(updates)
+
+  // The store which has one document alone, as `save` would leave it with the dossier given:
+  // what is shown of a document comes of its own dossier, whatever the others are.
+  private[jiku] def alone(document: Text, updated: Dossier): Workspace =
+    holding(if vacant(updated) then Map[Text, Dossier]() else Map(document -> updated))
 
   // The store with a new configuration, which is written.
   def configure(settings: Settings): Workspace raises Store.Error = adopt(settings).inscribe()
@@ -360,13 +389,15 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
     val origin = if settings.axis.exists(_.source.present) then upstream else Unset
 
     // Each dossier is of the space it was read in, so it is made again in the new one.
-    val moved = documents.fold(Map[Text, Dossier]()): (moved, document) =>
-      val former = dossier(document).folios
+    val moved = Map.build[Text, Dossier]: moved =>
+      documents.each: document =>
+        val former = dossier(document).folios
 
-      val folios = former.keys.to[List].fold(Map[Point, Folio]()): (folios, point) =>
-        former.at(point).lay(folios)(folios.define(place(point), _))
+        val folios = Map.build[Point, Folio]: folios =>
+          former.keys.to[List].each: point =>
+            former.at(point).let: folio => folios(place(point)) = folio
 
-      moved.define(document, Dossier(space, folios, Store.source(settings, origin, document)))
+        moved(document) = Dossier(space, folios, Store.source(settings, origin, document))
 
     Workspace(root, new Store(settings, space, moved, omitted, origin))
 
@@ -475,7 +506,7 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
   :   List[result] raises Store.Error =
 
     def apart(document: Text): Either[Store.Error, result] =
-      val dossiers = Map[Text, Dossier]().define(document, dossier(document).copy())
+      val dossiers = Map[Text, Dossier](document -> dossier(document).copy())
       val alone = new Store(settings, space, dossiers, Nil, upstream)
 
       recover:
@@ -484,7 +515,7 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
       . protect(Right(use(alone, document)): Either[Store.Error, result])
 
     val found: List[Either[Store.Error, result]] =
-      List.from(documents.stdlib.grouped(Workspace.abreast)).bind: group =>
+      List.from(documents.view.grouped(Workspace.abreast)).bind: group =>
         val tasks = List.from(group).map: document => (document, async(apart(document)))
         tasks.map: (document, task) => safely(task.await()).or(apart(document))
 
@@ -501,3 +532,10 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
   // The store in which a document has the dossier given, with nothing written.
   def supposing(document: Text, dossier: Dossier): Workspace =
     holding(dossiers.define(document, dossier))
+
+  // The same for several documents at once: the map of dossiers is copied once for them all.
+  def supposing(updates: List[(Text, Dossier)]): Workspace =
+    if updates.nil then this else
+      val supposed = Map.thaw(dossiers)
+      updates.each: (document, dossier) => supposed(document) = dossier
+      holding(Map.freeze(supposed))

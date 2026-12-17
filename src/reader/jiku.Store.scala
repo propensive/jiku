@@ -23,7 +23,7 @@ import soundness.*
 import soundness.codepages.utf8Codepage
 import soundness.collationComparable
 import soundness.collations.codepointCollation
-import soundness.dysasymptotics.{linearEdit, linearSize}
+import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.sortingAlgorithms.timsort
 
@@ -297,9 +297,6 @@ object Store:
     val space = sound(settings.space)
     val base = source.name(home)
 
-    def fresh(document: Text): Dossier =
-      Dossier(space, Map(), Store.source(settings, upstream, document))
-
     def attempt[result](block: Tactic[Error] ?=> result): result | Error =
       recover:
         case error: Error => error
@@ -318,22 +315,27 @@ object Store:
 
       entries(directory, Perusable.Kind.File).map { name => t"$prefix$name" } + deeper
 
-    type State = (Map[Text, Dossier], List[Error])
+    // The folios read so far of each document, which are written in place as the records are
+    // read: a store has a record for each document at each point which has one, and a map made
+    // again for each would be copied as many times. `found` is the documents, the last to be
+    // met first.
+    type State = (List[Text], List[Error])
+    val held: Registry[Text, Registry[Point, Folio]] = Registry()
 
     // The records of a point, which are the files beneath its `_`.
     def hold(state: State, point: Point, folder: Text): State =
       files(folder, t"").order { file => file }.fold(state): (state, file) =>
-        val (dossiers, faults) = state
+        val (found, faults) = state
         val path = t"$folder/$file"
         val shown = t"$base/$path"
         val delta = point != space.root && file.ends(t".delta")
         val document = if delta then file.keep(file.length - 6) else file
-        val dossier = dossiers.at(document).or(fresh(document))
+        val folios: Optional[Registry[Point, Folio]] = held.probe(document, Unset)
 
         val folio: Folio | Error = attempt:
           val gone = Error(Reason.Access(shown, t"it is no longer there"))
           val content = lines(decode(shown, source.data(home, path).or(abort(gone))))
-          if dossier.folios.defines(point) then abort(Error(Reason.Both(shown)))
+          if folios.lay(false)(_.holds(point)) then abort(Error(Reason.Both(shown)))
           if space.source(point) then abort(Error(Reason.Sourced(shown)))
 
           if !delta then Folio.Base(content) else
@@ -351,10 +353,18 @@ object Store:
 
         folio match
           case error: Error =>
-            (dossiers, error :: faults)
+            (found, error :: faults)
 
           case folio: Folio =>
-            (dossiers.define(document, dossier.hold(point, folio)), faults)
+            folios.lay:
+              val fresh: Registry[Point, Folio] = Registry()
+              fresh(point) = folio
+              held(document) = fresh
+              (document :: found, faults)
+
+            . apply: folios =>
+                folios(point) = folio
+                state
 
     // The first of the axes which has a value, other than as its root, and the axes after it.
     def owner(axes: List[Axis], value: Text): Optional[(Axis, List[Axis])] = axes match
@@ -380,7 +390,15 @@ object Store:
             owner(axes, value).lay(unnamed): (axis, later) =>
               walk(state, path, t"$within$name/", point.move(axis, value), later)
 
-    val (dossiers, faults) = walk((Map(), Nil), data, t"", space.root, space.axes)
+    val (found, faults) = walk((Nil, Nil), data, t"", space.root, space.axes)
+
+    // Each document's dossier is made once, of all its folios, in the order in which the
+    // documents were met.
+    val dossiers: Map[Text, Dossier] = Map.build: dossiers =>
+      found.reverse.each: document =>
+        held.pull(document, Unset).let: folios =>
+          dossiers(document) =
+            Dossier(space, Map.freeze(folios), Store.source(settings, upstream, document))
 
     new Store(settings, space, dossiers, faults.reverse, upstream)
 

@@ -43,9 +43,9 @@ object Live:
     store.live.lay(Nil): (directory, point) =>
       if !Disk.exists(directory) then abort(Workspace.Error(Workspace.Reason.Vacant(directory)))
       val present = Disk.files(directory)
-      val here = present.stdlib.toSet
+      val here = present.view.toSet
       val known = store.documents.filter(store.content(_, point).present)
-      val there = known.stdlib.toSet
+      val there = known.view.toSet
 
       val modified = known.filter(here.contains(_)).filter: document =>
         Worktree.lines(t"$directory/$document") != store.content(document, point)
@@ -74,11 +74,10 @@ object Live:
       val content = Worktree.lines(t"$directory/${change.document}")
       (change, Worktree.revise(store, change.document, point, Mode.Plain, Reach.Below, content))
 
-    val kept: Optional[Workspace] = if dry || updates.nil then Unset else
-      updates.fold(store): (store, update) => store.save(update(0).document, update(1))
-
-    val after =
-      updates.fold(store): (store, update) => store.supposing(update(0).document, update(1))
+    // Each change is of a document of its own, so the store's dossiers are replaced together.
+    val revised = updates.map: (change, dossier) => (change.document, dossier)
+    val kept: Optional[Workspace] = if dry || updates.nil then Unset else store.save(revised)
+    val after = store.supposing(revised)
 
     Tally(stored, skipped, Worktree.effects(store, after, stored.map(_.document)), kept)
 
@@ -88,13 +87,20 @@ object Live:
   :   (Workspace, List[Text]) raises Store.Error raises Workspace.Error raises Axis.Error =
 
     store.live.lay((store, List[Text]())): (directory, point) =>
-      changes(store).filter(_.kind != Kind.Missing).fold((store, List[Text]())): (state, change) =>
-        val (next, failed) = state
-        val content = Worktree.lines(t"$directory/${change.document}")
+      // Each change is of a document of its own, and a document is revised from its own
+      // dossier alone: so each is revised in the store as it is, and the store's dossiers are
+      // replaced together.
+      val (revised, failed) =
+        changes(store).filter(_.kind != Kind.Missing)
+        . fold((List[(Text, Dossier)](), List[Text]())): (state, change) =>
+            val (revised, failed) = state
+            val content = Worktree.lines(t"$directory/${change.document}")
 
-        safely(Worktree.revise(next, change.document, point, Mode.Plain, Reach.Below, content))
-        . lay((next, failed + List(change.document))): dossier =>
-            (next.supposing(change.document, dossier), failed)
+            safely(Worktree.revise(store, change.document, point, Mode.Plain, Reach.Below, content))
+            . lay((revised, change.document :: failed)): dossier =>
+                ((change.document, dossier) :: revised, failed)
+
+      (store.supposing(revised.reverse), failed.reverse)
 
   // The axis and the working value which a release as `name` would be of. It is refused on an
   // axis which follows a repository, where a release is a tag of that; and a name which is not

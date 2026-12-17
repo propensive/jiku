@@ -73,8 +73,8 @@ object Survey:
   def own(store: Store, document: Text, point: Point): Work raises Axis.Error =
     val here = work(store, document, point)
     val others = above(store, point).map(work(store, document, _))
-    val pending = others.bind(_.pending).stdlib.toSet
-    val stale = others.bind(_.stale.map(key)).stdlib.toSet
+    val pending = others.bind(_.pending).view.toSet
+    val stale = others.bind(_.stale.map(key)).view.toSet
 
     here.copy
       ( pending = here.pending.filter(!pending.contains(_)),

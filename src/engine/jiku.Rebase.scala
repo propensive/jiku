@@ -71,7 +71,7 @@ object Rebase:
 
   // The regions by which `old` becomes `next`, found once, and how a hunk of `old` fares on them.
   private final class Carrier(old: Content, next: Content):
-    val regions: scala.Array[Region] = Region.between(old.lines, next.lines).stdlib.toArray
+    val regions: scala.Array[Region] = Region.between(old.lines, next.lines).view.toArray
     val same: scala.Array[Region] = regions.filter(!_.changed)
 
     // How many of the regions before each are not pure deletions.
@@ -141,15 +141,13 @@ object Rebase:
 
     def merge(hulls: List[Hull]): List[Outcome] =
       def own(from: Int, todo: List[Hull], to: Int): List[Text] =
-        val buffer = scala.collection.mutable.ListBuffer[Text]()
+        List.build[Text]: buffer =>
+          val position = todo.fold(from): (position, hull) =>
+            old.each(position, hull.start)(buffer.add(_))
+            hull.hunk.lines.each(buffer.add(_))
+            hull.start + hull.hunk.replaced.size
 
-        val position = todo.fold(from): (position, hull) =>
-          buffer ++= old.slice(position, hull.start).stdlib
-          buffer ++= hull.hunk.lines.stdlib
-          hull.start + hull.hunk.replaced.size
-
-        buffer ++= old.slice(position, to).stdlib
-        List.from(buffer.toList)
+          old.each(position, to)(buffer.add(_))
 
       def group(sorted: List[Hull]): List[List[Hull]] =
         val done = scala.collection.mutable.ListBuffer[List[Hull]]()
@@ -214,7 +212,7 @@ object Rebase:
 
     val outcomes = placed.map: (start, hunk) => classify(start, hunk)
     val hulls = outcomes.sweep { case hull: Hull => hull }
-    val byFrom2: scala.Array[Hull] = hulls.stdlib.toArray.sortBy(_.from2)
+    val byFrom2: scala.Array[Hull] = hulls.view.toArray.sortBy(_.from2)
 
     // The index of the first hull, by where it begins in `next`, which begins at `from2` or after.
     def lowest(from2: Int): Int = Content.search(byFrom2.length)(byFrom2(_).from2 >= from2)

@@ -20,7 +20,7 @@ package jiku
 
 import scala.annotation.tailrec
 
-import proscenium.List
+import proscenium.{List, Nil, `::`}
 import soundness.*
 
 object Content:
@@ -139,19 +139,24 @@ object Content:
 // A run is sought through a suffix automaton of the lines, each line standing as one symbol:
 // the automaton is built once, in time linear in the document, when first it is wanted.
 final class Content(val lines: List[Text]):
-  private val array: scala.Array[Text] = lines.stdlib.toArray
+  private val array: scala.Array[Text] = lines.view.toArray
   def size: Int = array.length
   def apply(index: Int): Text = array(index)
 
-  // The lines from `from` up to, not including, `to`.
+  // The lines from `from` up to, not including, `to`: a list made from the last of them
+  // backwards, so that nothing is copied.
   def slice(from: Int, to: Int): List[Text] =
     val first = from.max(0)
 
     @tailrec
-    def gather(index: Int, result: scala.List[Text]): scala.List[Text] =
+    def gather(index: Int, result: List[Text]): List[Text] =
       if index < first then result else gather(index - 1, array(index) :: result)
 
-    List.from(gather(to.min(array.length) - 1, scala.Nil))
+    gather(to.min(array.length) - 1, Nil)
+
+  // Performs `action` on each of those lines in turn, with no list made of them.
+  def each(from: Int, to: Int)(action: Text => Unit): Unit =
+    Content.ascend(from.max(0), to.min(array.length)): index => action(array(index))
 
   // Each distinct line is a symbol, numbered from zero: the symbols, and the symbol of each
   // line in turn. They are found when first a run of lines is sought, or imprinted, as in most
@@ -270,18 +275,21 @@ final class Content(val lines: List[Text]):
 
   private def matches(block: List[Text], index: Int): Boolean =
     @tailrec
-    def recur(todo: scala.List[Text], position: Int): Boolean =
-      if todo.isEmpty then true
-      else if position >= array.length || array(position) != todo.head then false
-      else recur(todo.tail, position + 1)
+    def recur(todo: List[Text], position: Int): Boolean = todo match
+      case line :: rest =>
+        if position >= array.length || array(position) != line then false
+        else recur(rest, position + 1)
 
-    index >= 0 && recur(block.stdlib, index)
+      case _ =>
+        true
+
+    index >= 0 && recur(block, index)
 
   // Where a run of lines occurs: the position it begins at if it occurs once, `Content.Absent`
   // if it does not occur, and `Content.Several` if it occurs more than once. A run which must be
   // at the start or the end of the content occurs once at most.
   def locate(block: List[Text], start: Boolean = false, end: Boolean = false): Int =
-    val length = block.stdlib.length
+    val length = block.view.length
 
     if start then
       if (!end || length == array.length) && matches(block, 0) then 0 else Content.Absent

@@ -63,7 +63,7 @@ object Axis:
       sourced:    Boolean    = false )
   :   Axis raises Error =
 
-    val index: Map[Text, Value] = Map.from(values.map { value => value.name -> value }.stdlib)
+    val index: Map[Text, Value] = Map.from(values.map { value => value.name -> value }.view)
     val roots = values.filter(_.parent.absent)
 
     val root: Text = roots match

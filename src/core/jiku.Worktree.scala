@@ -21,7 +21,7 @@ package jiku
 import proscenium.{List, Nil, Map, `::`}
 import soundness.*
 import soundness.codepages.utf8Codepage
-import soundness.dysasymptotics.{linearEdit, linearSize}
+import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.filesystemBackends.javaBaseFilesystem
 import soundness.systems.javaBaseSystem
@@ -198,13 +198,13 @@ object Worktree:
 
     val sourced = store.space.sourced.present
     val known = Disk.files(pristine(store))
-    val there = known.stdlib.toSet
+    val there = known.view.toSet
 
     val present =
       if !sourced then Disk.files(store.tree)
       else (known + named).distinct.filter: document => Disk.exists(t"${store.tree}/$document")
 
-    val here = present.stdlib.toSet
+    val here = present.view.toSet
 
     val modified = known.filter(here.contains(_)).filter: document =>
       lines(t"${store.tree}/$document") != lines(t"${pristine(store)}/$document")
@@ -228,8 +228,8 @@ object Worktree:
     val contents: List[(Text, Text)] = store.documents.bind: document =>
       render(store, document, point, mode).lay(Nil): lines => List((document, Store.text(lines)))
 
-    val written = contents.map(_(0)).stdlib.toSet
-    val content = contents.stdlib.toMap
+    val written = contents.map(_(0)).view.toSet
+    val content = contents.view.toMap
 
     // A file in the working tree alone is lost only if the checkout writes another over it; one
     // which already holds what would be written, as a fresh clone's tracked files do, is not.
@@ -336,11 +336,17 @@ object Worktree:
       val content = lines(t"${store.tree}/${change.document}")
       (change, revise(store, change.document, point, shown(change), reach, content))
 
+    // Each change is of a document of its own, so the store's dossiers are replaced together:
+    // `saved` is the store once every document is stored, and what it shows of each is what
+    // the store would show of it when it alone had been.
+    val revised = updates.map: (change, dossier) => (change.document, dossier)
+
     val kept: Optional[Workspace] = if dry || updates.nil then Unset else
-      val saved = updates.fold(store): (store, update) =>
-        val (change, dossier) = update
+      val saved = store.keeping(revised)
+
+      updates.each: (change, dossier) =>
         val copy = t"${pristine(store)}/${change.document}"
-        val saved = store.save(change.document, dossier)
+        store.record(change.document, dossier)
 
         // The document is written again, as the store now gives it: a view's passages may
         // have changed.
@@ -350,12 +356,9 @@ object Worktree:
           Disk.write(copy, Store.text(lines), store.staging)
           put(t"${store.tree}/${change.document}", Store.text(lines), store)
 
-        saved
-
       Sourcing.declare(saved)
 
-    val after =
-      updates.fold(store): (store, update) => store.supposing(update(0).document, update(1))
+    val after = store.supposing(revised)
 
     Tally(stored, skipped, effects(store, after, stored.map(_.document)), kept)
 
@@ -422,13 +425,18 @@ object Worktree:
     val point = view(store)
     val shown = mode(store)
 
-    changes(store).filter(_.kind != Kind.Missing).fold((store, List[Text]())): (state, change) =>
-      val (next, failed) = state
-      val content = lines(t"${store.tree}/${change.document}")
+    // Each change is of a document of its own, so the store's dossiers are replaced together.
+    val (revised, failed) =
+      changes(store).filter(_.kind != Kind.Missing)
+      . fold((List[(Text, Dossier)](), List[Text]())): (state, change) =>
+          val (revised, failed) = state
+          val content = lines(t"${store.tree}/${change.document}")
 
-      safely(revise(store, change.document, point, shown, Reach.Below, content))
-      . lay((next, failed + List(change.document))): dossier =>
-          (next.supposing(change.document, dossier), failed)
+          safely(revise(store, change.document, point, shown, Reach.Below, content))
+          . lay((revised, change.document :: failed)): dossier =>
+              ((change.document, dossier) :: revised, failed)
+
+    (store.supposing(revised.reverse), failed.reverse)
 
   // The line of a document in the working tree, counted from one, at which a hunk in place at
   // the point checked out begins, in the mode the working tree is shown in. What it is found
@@ -454,7 +462,7 @@ object Worktree:
         (document, placement) =>
           val (ends, totals) = sums.getOrElseUpdate(document, locally:
             val placed = store.dossier(document).rendition(point).let(_.placements).or(Nil)
-            (placed.map(_.end).stdlib.toArray, placed.map(added).stdlib.toArray.scanLeft(0)(_ + _)))
+            (placed.map(_.end).view.toArray, placed.map(added).view.toArray.scanLeft(0)(_ + _)))
 
           // The hunks in place are in order, so those which end before this one begins are the
           // first of them; it is among them itself if it only inserts.
@@ -525,15 +533,15 @@ object Worktree:
 
     found.each: entry => placed(store, entry(0))
 
-    found.fold(store): (store, entry) =>
+    // Each document is shown from its own dossier alone, so no store is made of them all.
+    found.each: entry =>
       val document = entry(0)
-      val saved = store.save(document, store.dossier(document).confirm(point))
+      val dossier = store.dossier(document).confirm(point)
+      store.record(document, dossier)
 
-      render(saved, document, point, shown).let: lines =>
+      render(store.alone(document, dossier), document, point, shown).let: lines =>
         put(t"${store.tree}/$document", Store.text(lines), store)
         put(t"${pristine(store)}/$document", Store.text(lines), store)
-
-      saved
 
     found
 
@@ -554,8 +562,8 @@ object Worktree:
         val dossier = revise(store, change.document, point, shown, Reach.Below, content)
         (change.document, show(store, dossier, point, next))
 
-    val missing = pending.filter(_.kind == Kind.Missing).map(_.document).stdlib.toSet
-    val revised = edited.map(_(0)).stdlib.toSet
+    val missing = pending.filter(_.kind == Kind.Missing).map(_.document).view.toSet
+    val revised = edited.map(_(0)).view.toSet
 
     store.documents.each: document =>
       render(store, document, point, next).let: lines =>
@@ -698,12 +706,11 @@ object Worktree:
     val unknown = Store.Error(Store.Reason.Unknown(axis))
     val found = store.space.axes.filter(_.name == axis).head.or(abort(unknown))
     val points = along(store, point, axis)
-    val places: Map[Text, Point] = Map.from(points.stdlib)
+    val places: Map[Text, Point] = Map.from(points.view)
 
-    val beneath: Map[Text, List[Text]] =
-      found.values.reverse.fold(Map[Text, List[Text]]()): (beneath, value) =>
-        value.parent.lay(beneath): parent =>
-          beneath.define(parent, value.name :: beneath.at(parent).or(Nil))
+    val beneath: Map[Text, List[Text]] = Map.build: beneath =>
+      found.values.reverse.each: value =>
+        value.parent.let: parent => beneath(parent) = value.name :: beneath.fetch(parent, Nil)
 
     // What a value has of a document: its lines, and their text.
     type Held = Optional[(List[Text], Data)]
@@ -711,7 +718,7 @@ object Worktree:
     def shares(alone: Store, document: Text): Tactic[Store.Error] ?=> Map[Text, Share] =
       // Each value after its parent, from the root.
       @scala.annotation.tailrec
-      def walk(todo: List[(Text, Held)], done: Map[Text, Share]): Map[Text, Share] =
+      def walk(todo: List[(Text, Held)], done: Registry[Text, Share]): Unit =
         todo match
           case (value, above) :: rest =>
             val place = places.at(value)
@@ -729,12 +736,13 @@ object Worktree:
             val wanting = place.lay(false)(alone.work(document, _).wanting)
             val share = Share(data, above.present && mine.absent, wanting)
             val below = beneath.at(value).or(Nil).map: child => (child, mine)
-            walk(below + rest, done.define(value, share))
+            done(value) = share
+            walk(below + rest, done)
 
           case _ =>
-            done
+            ()
 
-      walk(List((found.root, Unset)), Map[Text, Share]())
+      Map.build[Text, Share]: done => walk(List((found.root, Unset)), done)
 
     val shared: List[(Text, Map[Text, Share])] = store.documents.zip(store.severally(shares))
 
@@ -760,8 +768,8 @@ object Worktree:
   // How many other points have, in a document, some of the work which is a point's own there.
   def reach(store: Workspace, document: Text, point: Point): Int raises Axis.Error =
     val mine = Survey.own(store, document, point)
-    val stale = mine.stale.map(key).stdlib.toSet
-    val pending = mine.pending.stdlib.toSet
+    val stale = mine.stale.map(key).view.toSet
+    val pending = mine.pending.view.toSet
 
     store.space.points.count: other =>
       other != point && Survey.above(store, other).has(point) && locally:

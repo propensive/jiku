@@ -286,19 +286,20 @@ case class Dossier
   :   Rendition raises Axis.Error =
 
     val (ordered, conflicts) = choose(candidates)
-    val buffer = scala.collection.mutable.ListBuffer[Text]()
     val placed = scala.collection.mutable.ListBuffer[Placement]()
 
-    val position = ordered.fold(0): (position, placement) =>
-      buffer ++= reference.slice(position, placement.start).stdlib
-      val from = buffer.length
-      buffer ++= placement.lines.stdlib
-      placed += placement.copy(from = from, to = buffer.length)
-      placement.end
+    // The lines are written once, into the list they are kept as.
+    val lines = List.build[Text]: buffer =>
+      val position = ordered.fold(0): (position, placement) =>
+        reference.each(position, placement.start)(buffer.add(_))
+        val from = buffer.size
+        placement.lines.each(buffer.add(_))
+        placed += placement.copy(from = from, to = buffer.size)
+        placement.end
 
-    buffer ++= reference.slice(position, reference.size).stdlib
-    val lines = List.from(buffer.toList)
-    val placements = List.from(placed.toList)
+      reference.each(position, reference.size)(buffer.add(_))
+
+    val placements = List.from(placed)
     val stale = placements.filter(!_.fresh).map(Issue.Stale(_))
 
     Rendition(lines, reference.lines, placements, issues + stale + conflicts)
@@ -346,7 +347,7 @@ case class Dossier
 
           val kinds: scala.collection.immutable.Map[Hunk, Kind] =
             val rendition = whole.rendition(point)
-            val all: scala.Array[Placement] = rendition.let(_.candidates).or(Nil).stdlib.toArray
+            val all: scala.Array[Placement] = rendition.let(_.candidates).or(Nil).view.toArray
             val spans = all.filter: placement => placement.start < placement.end
             val starts: scala.Array[Int] = spans.map(_.start).sorted
             val ends: scala.Array[Int] = spans.map(_.end).sorted
@@ -417,7 +418,7 @@ case class Dossier
           // another and no hunk of another group, and what a group shows over the lines it
           // spans does not depend on any other.
           val located: scala.Array[Placement] =
-            whole.rendition(point).let(_.candidates).or(Nil).stdlib.toArray
+            whole.rendition(point).let(_.candidates).or(Nil).view.toArray
 
           val base: Optional[Content] = whole.rendition(point).let(_.base)
           val translated: Boolean = translation(point)
@@ -471,12 +472,12 @@ case class Dossier
             val covered = new scala.Array[Boolean](reach - low)
 
             val position = applied.fold(low): (position, placement) =>
-              buffer ++= reference.slice(position, placement.start).stdlib
-              buffer ++= placement.lines.stdlib
+              reference.each(position, placement.start)(buffer += _)
+              placement.lines.each(buffer += _)
               Content.ascend(placement.start, placement.end): line => covered(line - low) = true
               placement.end
 
-            buffer ++= reference.slice(position, reach).stdlib
+            reference.each(position, reach)(buffer += _)
 
             val unplaced =
               if !translated then 0 else List.range(low, reach).count: line =>
@@ -508,7 +509,7 @@ case class Dossier
           // Dropping one may leave another with nothing to do, so this repeats until none goes.
           def prune(hunks: List[Hunk], issues0: Int, pending0: Int): List[Hunk] =
             val gone = scala.collection.mutable.HashSet[Hunk]()
-            val here = hunks.stdlib.toSet
+            val here = hunks.view.toSet
             def left: List[Hunk] = if gone.isEmpty then hunks else hunks.filter(!gone.contains(_))
 
             val current = hunks.fold((issues0, pending0)): (current, hunk) =>
@@ -631,7 +632,7 @@ case class Dossier
         // The hunks in place are in order and apart, so the first of them to end after a span
         // begins is the only one which need be asked whether it meets the span: it does if it
         // begins, or inserts, before the span ends.
-        val placed: scala.Array[Placement] = rendition.placements.stdlib.toArray
+        val placed: scala.Array[Placement] = rendition.placements.view.toArray
 
         val free = spans.filter: (start, end) =>
           val first = Content.search(placed.length)(placed(_).end > start)
