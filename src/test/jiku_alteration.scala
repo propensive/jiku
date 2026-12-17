@@ -20,7 +20,6 @@ package jiku
 
 import proscenium.List
 import soundness.*
-import soundness.dysasymptotics.linearSize
 
 // Prints, for each seed, a digest of the views against a change, and of what reading them back
 // (as shown, without their `!` lines, and without their `?` lines) gives, after every step of a

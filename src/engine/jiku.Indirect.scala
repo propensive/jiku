@@ -249,7 +249,7 @@ object Indirect:
   // The dossier in which the stale hunks a request names are checked.
   def confirm(dossier: Dossier, point: Point, request: Request): Dossier raises Axis.Error =
     val checked: scala.collection.immutable.Set[(Int, Int)] =
-      request.checked.map { other => (other.start, other.end) }.stdlib.toSet
+      request.checked.map { other => (other.start, other.end) }.view.toSet
 
     def named(placement: Placement): Boolean = checked.contains((placement.start, placement.end))
 
@@ -283,8 +283,8 @@ object Indirect:
 
     dossier.rendition(point).let: rendition =>
       val reference = rendition.base
-      val placements: scala.Array[Placement] = rendition.placements.stdlib.toArray
-      val regions: scala.Array[Region] = Region.between(former, reference.lines).stdlib.toArray
+      val placements: scala.Array[Placement] = rendition.placements.view.toArray
+      val regions: scala.Array[Region] = Region.between(former, reference.lines).view.toArray
       val changed: scala.Array[Region] = regions.filter(_.changed)
       val formerLines = Content(former)
 
@@ -373,7 +373,7 @@ object Indirect:
         . filter { (from, to) => from < to && !settled(from, to) } +
           List.from(staleSpans.iterator)
 
-      val hulls: scala.Array[(Int, Int)] = settle(merge(seeds.order(_(0)), Nil)).stdlib.toArray
+      val hulls: scala.Array[(Int, Int)] = settle(merge(seeds.order(_(0)), Nil)).view.toArray
       val hullFroms: scala.Array[Int] = hulls.map(_(0))
       val hullTos: scala.Array[Int] = hulls.map(_(1))
 
@@ -431,7 +431,7 @@ object Indirect:
         val placement = placements(index)
 
         if !placement.fresh && owners(index) >= 0
-        then staleOf(owners(index)) ++= placement.hunk.former.stdlib
+        then staleOf(owners(index)) ++= placement.hunk.former.view
 
       val regionTos: scala.Array[Int] = regions.map(_.to2)
       val changedTos: scala.Array[Int] = changed.map(_.to2)
@@ -505,11 +505,11 @@ object Indirect:
       val parts = scala.collection.mutable.ListBuffer[Shared | Passage]()
 
       val at = hulls.indices.foldLeft(0): (at, index) =>
-        parts ++= shared(at, hulls(index)(0)).stdlib
+        parts ++= shared(at, hulls(index)(0)).view
         parts += passage(index)
         hulls(index)(1)
 
-      parts ++= shared(at, Unset).stdlib
+      parts ++= shared(at, Unset).view
       List.from(parts)
 
   def alterationView(dossier: Dossier, point: Point, former: List[Text])
@@ -564,8 +564,8 @@ object Indirect:
     // only the lines of a passage yet to be translated may be missing. Where a line may be
     // matched or passed over, it is matched if the rest can be. Whether the rest can be, from
     // each pair of positions, is remembered, so no pair is tried twice.
-    val wanted: scala.Array[(Text, Int, Boolean)] = expected.stdlib.toArray
-    val seen: scala.Array[(Text, Int)] = found.stdlib.toArray
+    val wanted: scala.Array[(Text, Int, Boolean)] = expected.view.toArray
+    val seen: scala.Array[(Text, Int)] = found.view.toArray
     val known = java.util.HashMap[java.lang.Long, java.lang.Boolean]()
 
     def key(index: Int, number: Int): java.lang.Long =
@@ -630,7 +630,7 @@ object Indirect:
         List.from(result)
 
     val pairs: List[(Int, Int)] = align.or:
-      val lines = scala.collection.immutable.Set.from(expected.stdlib.iterator.map(_(0)))
+      val lines = scala.collection.immutable.Set.from(expected.view.iterator.map(_(0)))
 
       val strange = typed.filter: (passage, number) =>
         solid(passage.replaced).exists: line => !lines.contains(line)
@@ -638,7 +638,7 @@ object Indirect:
       val line = strange.head.let(_(0).line).or(edited.head.let(_.line).or(view.size))
       abort(Error(line, Reason.Reference))
 
-    val typedPassages: scala.Array[Passage] = typed.stdlib.map(_(0)).toArray
+    val typedPassages: scala.Array[Passage] = typed.view.map(_(0)).toArray
     val covers = scala.collection.mutable.HashMap[Int, scala.collection.mutable.TreeSet[Int]]()
     val counts = scala.collection.mutable.HashMap[Int, Int]()
 
@@ -658,7 +658,7 @@ object Indirect:
       else abort(Error(covering(index).head.let(_.line).or(view.size), Reason.Former))
 
     def unanchored(shown: List[Passage], edited: List[Passage]): List[(Int, Int)] =
-      val remaining: scala.Array[Passage] = edited.stdlib.toArray
+      val remaining: scala.Array[Passage] = edited.view.toArray
       val spans = scala.collection.mutable.ListBuffer[(Int, Int)]()
 
       val next = shown.fold(0): (next, passage) =>
@@ -679,7 +679,7 @@ object Indirect:
     val stale = dossier.rendition(point).let(_.placements.filter(!_.fresh)).or(Nil)
 
     // A stale hunk is within a span if one begins no later and ends no earlier than it does.
-    val ordered: scala.Array[(Int, Int)] = spans.stdlib.toArray.sortBy(_(0))
+    val ordered: scala.Array[(Int, Int)] = spans.view.toArray.sortBy(_(0))
     val starts: scala.Array[Int] = ordered.map(_(0))
     val reach: scala.Array[Int] = ordered.map(_(1)).scanLeft(Int.MinValue)(_.max(_))
 

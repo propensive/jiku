@@ -31,7 +31,7 @@ case class Point(coordinates: Map[Text, Text]) derives Discernible:
 
 // The axes, in order of precedence, and the lattice of points they span.
 case class Space(axes: List[Axis]):
-  val root: Point = Point(Map.from(axes.map { axis => axis.name -> axis.root }.stdlib))
+  val root: Point = Point(Map.from(axes.map { axis => axis.name -> axis.root }.view))
 
   // The axis whose values are commits of a source, if there is one.
   val sourced: Optional[Axis] = axes.filter(_.sourced).head

@@ -78,15 +78,15 @@ object Retro:
       @tailrec
       def assemble(todo: scala.List[(Int, Hunk)], position: Int, rank: Int): Boolean =
         if todo.isEmpty then
-          buffer ++= content.slice(position, content.size).stdlib
+          content.each(position, content.size)(buffer += _)
           true
         else
           val (start, hunk) = todo.head
 
           if start < position || start > content.size || hunk.rank(start) == rank then false
           else
-            buffer ++= content.slice(position, start).stdlib
-            buffer ++= hunk.lines.stdlib
+            content.each(position, start)(buffer += _)
+            hunk.lines.each(buffer += _)
             assemble(todo.tail, start + hunk.replaced.size, hunk.rank(start))
 
       if assemble(ordered.stdlib, 0, -1) then List.from(buffer)
@@ -141,7 +141,7 @@ object Retro:
       lines.lay(dossier.checkin(point, Unset)): lines =>
         val lineage = axis.lineage(point(axis)).map(point.move(axis, _))
         val before = Content(old)
-        val all: scala.Array[(Int, Hunk)] = changes(old, lines).stdlib.toArray
+        val all: scala.Array[(Int, Hunk)] = changes(old, lines).view.toArray
 
         // How far up the lineage each change is carried whole: it climbs while the next value
         // has the lines it changes, as every value between does. All the changes still climbing
@@ -154,7 +154,7 @@ object Retro:
             dossier.content(next).lay(scala.Nil): lines =>
               val outcomes = Rebase.alone(List.from(climbing.map(all(_))), before, Content(lines))
 
-              climbing.zip(outcomes.stdlib).collect:
+              climbing.zip(outcomes.view).collect:
                 case (index, Rebase.Outcome.Fresh(_, _)) => sources(index) = next; index
 
         val sent = scala.collection.mutable.HashMap[Point, List[(Int, Hunk)]]()

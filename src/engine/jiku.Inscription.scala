@@ -63,8 +63,8 @@ object Inscription:
 
     // The placements are in order, in the reference and in the rendered content alike, and no
     // two of them overlap in either: each is sought by a binary search.
-    val placed: scala.Array[Placement] = placements.stdlib.toArray
-    val changes: scala.Array[Region] = regions.stdlib.toArray
+    val placed: scala.Array[Placement] = placements.view.toArray
+    val changes: scala.Array[Region] = regions.view.toArray
 
     // How many of the placements, which are in order by `key`, have a `key` less than `bound`.
     def fewer(key: Placement => Int, bound: Int): Int =
@@ -175,7 +175,7 @@ object Inscription:
       val grown = intervals.map: interval =>
         val (start, end) = span(interval)
         val probe = Placement(start, end, Hunk(Nil, Nil), point, true, Nil)
-        val within = absorbed(interval).stdlib.toSet
+        val within = absorbed(interval).view.toSet
         val found = scala.collection.mutable.ListBuffer[Placement]()
 
         @tailrec
@@ -217,7 +217,7 @@ object Inscription:
 
       (start, Hunk(reference.slice(start, end), text, former = former)) :: stops
 
-    val taken = intervals.bind(absorbed).stdlib.toSet
+    val taken = intervals.bind(absorbed).view.toSet
 
     val kept: List[(Int, Hunk)] =
       placements.filter: placement => placement.origin == point && !taken.contains(placement)

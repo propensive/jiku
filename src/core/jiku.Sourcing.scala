@@ -20,7 +20,6 @@ package jiku
 
 import proscenium.{List, Nil, `::`}
 import soundness.*
-import soundness.dysasymptotics.linearSize
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.gitBackends.soundnessGit
 import soundness.systems.javaBaseSystem
@@ -56,7 +55,9 @@ object Sourcing:
       val parts = path.cut(t"/").filter: part => part != t"" && part != t"."
 
       val kept = parts.fold(List[Text]()): (kept, part) =>
-        if part == t".." then kept.excerpt(1, kept.size) else part :: kept
+        if part != t".." then part :: kept else kept match
+          case _ :: above => above
+          case _          => kept
 
       t"/${kept.reverse.join(t"/")}"
 
@@ -292,7 +293,7 @@ object Sourcing:
           boundary = ends
 
         val shallow: scala.collection.immutable.Set[Text] =
-          ends.lay(Nil)(Store.lines(_)).stdlib.toSet
+          ends.lay(Nil)(Store.lines(_)).view.toSet
 
         Disk.local(directory).open[Git.Repo](): repository ?=>
           def above(commit: Text): List[Text] = parents.get(commit).getOrElse:
