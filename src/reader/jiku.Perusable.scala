@@ -31,12 +31,12 @@ import soundness.filesystemOptions.preserveSymlinks
 //
 // A directory or a file is named by its path beneath the home, as components joined by `/`.
 object Perusable:
-  enum Kind:
+  enum Kind derives Discernible:
     case Directory, File, Other
 
   // An entry of a directory. One which is neither a directory nor a regular file — a symbolic
   // link, say — is `Other`, and is not followed.
-  case class Entry(name: Text, kind: Kind)
+  case class Entry(name: Text, kind: Kind) derives Discernible
 
   private type Raising[result] = (Tactic[Io.Error], Tactic[Path.Error]) ?=> result
 

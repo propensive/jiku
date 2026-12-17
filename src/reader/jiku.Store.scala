@@ -23,7 +23,7 @@ import soundness.*
 import soundness.codepages.utf8Codepage
 import soundness.collationComparable
 import soundness.collations.codepointCollation
-import soundness.dysasymptotics.linearSize
+import soundness.dysasymptotics.{linearEdit, linearSize}
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.sortingAlgorithms.timsort
 

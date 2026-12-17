@@ -22,7 +22,7 @@ import scala.annotation.tailrec
 
 import proscenium.{List, Nil, Map, `::`}
 import soundness.*
-import soundness.dysasymptotics.linearSize
+import soundness.dysasymptotics.{linearEdit, linearSize}
 import soundness.sortingAlgorithms.timsort
 
 // Every version of one document: what the store holds for it at each point of a space. A

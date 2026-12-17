@@ -24,7 +24,7 @@ import proscenium.{List, Nil, `::`}
 import soundness.*
 import soundness.collationComparable
 import soundness.collations.codepointCollation
-import soundness.dysasymptotics.linearSize
+import soundness.dysasymptotics.{linearEdit, linearSize}
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.filesystemBackends.javaBaseFilesystem
 import soundness.filesystemOptions.createParents

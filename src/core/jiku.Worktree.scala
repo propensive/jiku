@@ -21,7 +21,7 @@ package jiku
 import proscenium.{List, Nil, Map, `::`}
 import soundness.*
 import soundness.codepages.utf8Codepage
-import soundness.dysasymptotics.linearSize
+import soundness.dysasymptotics.{linearEdit, linearSize}
 import soundness.errorDiagnostics.emptyDiagnostics
 import soundness.filesystemBackends.javaBaseFilesystem
 import soundness.systems.javaBaseSystem
