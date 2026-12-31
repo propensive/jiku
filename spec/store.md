@@ -1063,8 +1063,8 @@ UTF-8.
 
 **`faults(store)` → a list of errors.** Everything which makes the store invalid (§13), each
 with the file, document or point it concerns. For **↯/j.1.8** it derives the rendition of
-every document at every point, and gives an error for each point and document at which a hunk
-of the point's own delta record is an orphan or ambiguous. The store is valid if the list is empty. Where a record
+each document at every point which has a delta record of it, and gives an error for each point
+and document at which a hunk of the point's own delta record is an orphan or ambiguous. The store is valid if the list is empty. Where a record
 cannot be read, a reader MAY go on as if the store did not hold it, to find what else is wrong;
 it MUST NOT give content from a store so read without saying so.
 
