@@ -453,9 +453,14 @@ class Store
   def documents: List[Text] = dossiers.keys.to[List].order: document => document
 
   // A document which the store has no record of has a dossier all the same: where an axis has
-  // a source, it is what the source has.
-  def dossier(document: Text): Dossier =
-    dossiers.at(document).or(Dossier(space, Map(), Store.source(settings, upstream, document)))
+  // a source, it is what the source has. It is made once, so that what is derived of it is kept,
+  // as it is of a document which has a record.
+  def dossier(document: Text): Dossier = dossiers.at(document).or:
+    unrecorded.getOrElseUpdate
+      ( document, Dossier(space, Map(), Store.source(settings, upstream, document)) )
+
+  private val unrecorded: scala.collection.concurrent.TrieMap[Text, Dossier] =
+    scala.collection.concurrent.TrieMap()
 
   def name(point: Point): Text = Store.name(space, point)
 
@@ -525,18 +530,11 @@ class Store
     content(document, point).let: lines => utf8Codepage.encoded(Store.text(lines))
 
   // Each point at which one of the documents given has a hunk with no one place. Finding them
-  // derives every one of those documents at every point.
+  // derives each of those documents at the points which store hunks of it.
   def unplaced(documents: List[Text]): List[Error] raises Error =
-    val every = points
-
     documents.bind: document =>
-      every.bind: point =>
-        val found = sound(dossier(document).issues(point)).exists:
-          case Issue.Orphan(origin, _)    => origin == point
-          case Issue.Ambiguous(origin, _) => origin == point
-          case _                          => false
-
-        if found then List(Error(Reason.Unplaced(document, name(point)))) else Nil
+      val found = sound(dossier(document).misplaced)
+      found.map: point => Error(Reason.Unplaced(document, name(point)))
 
   // Everything which makes the store invalid; it is valid if there is nothing.
   def faults: List[Error] raises Error = omitted + descents + unplaced(documents)

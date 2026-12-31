@@ -523,8 +523,8 @@ extends Store(held.settings, held.space, held.dossiers, held.omitted, held.upstr
       case Left(error)   => abort(error)
       case Right(result) => result
 
-  // Everything which makes the store invalid, as `faults` gives it: every document is derived
-  // at every point, each apart from the others.
+  // Everything which makes the store invalid, as `faults` gives it: each document is
+  // derived at every point which stores hunks of it, apart from the others.
   def survey()(using Monitor): List[Store.Error] raises Store.Error =
     val unplaced = severally { (alone, document) => alone.unplaced(List(document)) }
     omitted + descents + unplaced.bind { faults => faults }

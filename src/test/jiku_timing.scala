@@ -335,3 +335,47 @@ def timingKept(root: String, rounds: Int, values: String*): Unit =
   val begin = now
   val tasks = supervise(List.range(0, rounds).map { round => async(call()) }.map(_.await()))
   say(rounds.toString+" calls at once: "+tasks.size.toString+" in "+since(begin))
+
+// Times a check-in of a document which the source has and the store has no record of, first as
+// the source has it and then with one line changed, with nothing written to the store: the point
+// is checked out, so this is for a copy of a store:
+// `java -cp <test jar> jiku.timingAdded <store's home> <document> <rounds> <value>…`.
+@main
+def timingAdded(root: String, document: String, rounds: Int, values: String*): Unit =
+  import strategies.throwUnsafely
+  def now: Long = java.lang.System.nanoTime
+  def since(start: Long): String = ((now - start)/1000000L).toString+"ms"
+  def say(text: String): Unit = java.lang.System.out.nn.println(text)
+  val opened = Workspace.open(root.tt)
+  val (store, point) = Sourcing.locate(opened, opened.space.root, List.from(values.map(_.tt)))
+  Worktree.checkout(store, point, true, Worktree.Mode.Plain)
+  val lines = store.dossier(document.tt).content(point).or(Nil)
+  val edited = lines.stdlib.updated(lines.size/2, t"a changed line").pipe(List.from(_))
+  val recorded = "; recorded: "+store.documents.has(document.tt).toString
+  val size = lines.size.toString+" lines"+recorded+"; "+store.points.size.toString+" points"
+  say(document+" has "+size)
+
+  List.range(0, rounds).each: round =>
+    List(("unchanged", lines), ("one line changed", edited)).each: (label, content) =>
+      Disk.write(t"${store.tree}/$document", Store.text(content), store.staging)
+      val fresh = Sourcing.locate(Workspace.open(root.tt), opened.space.root, Nil)(0)
+      val start = now
+      val tally = Worktree.checkin(fresh, List(document.tt), false, true)
+      val stored = tally.stored.size.toString+" stored, "+tally.effects.size.toString+" effects"
+      say(label+": "+stored+" in "+since(start))
+
+// Times finding everything wrong with a store on disk as `jiku check` does, and says what was
+// found: `java -cp <test jar> jiku.timingSurvey <store's home>`.
+@main
+def timingSurvey(root: String): Unit =
+  import strategies.throwUnsafely
+  import threads.virtualThreads
+  import probates.cancelProbate
+  def say(text: String): Unit = java.lang.System.out.nn.println(text)
+  val store = Workspace.inspect(root.tt)
+  val size = store.documents.size.toString+" documents at "+store.points.size.toString+" points"
+  val start = java.lang.System.nanoTime
+  val faults = supervise(store.survey())
+  val time = (java.lang.System.nanoTime - start)/1000000L
+  say(size+": "+faults.size.toString+" faults in "+time.toString+"ms")
+  faults.each: fault => say(Jiku.prose(fault).s)

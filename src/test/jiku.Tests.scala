@@ -855,6 +855,32 @@ object Tests extends Suite(m"Jiku tests"):
 
       . assert(_ == (Unset, List(Issue.Baseless(at(t"one", t"c1")))))
 
+      test(m"A document with no hunks has none out of place, and is derived nowhere to say so"):
+        val fresh = Dossier(space, source = source(t"c1" -> old, t"c2" -> next))
+        (fresh.misplaced, fresh.derived)
+
+      . assert(_ == (Nil, 0))
+
+      test(m"A hunk is out of place at the point which stores it, and not where it is inherited"):
+        val other = List(t"object Other")
+        val later = Dossier(space, stored.folios, source(t"c1" -> other, t"c2" -> other))
+        val found = later.misplaced
+        (found, later.derived, later.issues(at(t"one", t"c2")).size)
+
+      . assert(_ == (List(at(t"one", t"c1")), 2, 0))
+
+      test(m"Checking in what the source has stores nothing"):
+        dossier.checkin(at(t"one", t"c1"), old).folios.keys.to[List]
+
+      . assert(_ == Nil)
+
+      test(m"Where no hunk applies, the content is the reference's, and is not copied"):
+        val source = dossier.rendition(at(t"none", t"c1")).let(_.content)
+        val patch = dossier.rendition(at(t"one", t"c1")).let(_.content)
+        source.lay(false) { source => patch.lay(false)(_ eq source) }
+
+      . assert(_ == true)
+
       test(m"A document which a patch adds is a base record"):
         val added = Dossier(space, source = source()).checkin(at(t"one", t"c1"), patched)
         val later = at(t"one", t"c2")
@@ -2803,6 +2829,19 @@ object Tests extends Suite(m"Jiku tests"):
 
       . assert(_ == (Store.lines(patched), List(t"one"), 0))
 
+      test(m"A document with no record is derived once, and checked in unchanged is not stored"):
+        val store = fixture().store
+        val same = store.dossier(t"Main.scala") eq store.dossier(t"Main.scala")
+        val (_, point) = Sourcing.locate(store, store.space.root, List(t"one"))
+        Worktree.checkout(store, point, false)
+        write(t"${store.tree}/Main.scala", first)
+        val tally = Worktree.checkin(store, List(t"Main.scala"), false, false)
+
+        ( same, store.documents, tally.stored.size, tally.effects.size,
+          Workspace.open(store.root).documents )
+
+      . assert(_ == (true, Nil, 1, 0, Nil))
+
       test(m"A commit which is not a value is read as one, and the configuration is not written"):
         val made = fixture()
         val store = patch(made)
@@ -3262,10 +3301,22 @@ object Trials:
           case delta: Folio.Delta => Delta.parse(Delta.serialize(delta)) != delta
           case _                  => false
 
+        // The hunks which are out of place once the root's content is another, by their points,
+        // as deriving every point finds them.
+        val broken = after.hold(space.root, Folio.Base(List(t"d", t"a", t"a")))
+
+        val misplaced = points.filter: other =>
+          broken.issues(other).exists:
+            case Issue.Orphan(origin, _)    => origin == other
+            case Issue.Ambiguous(origin, _) => origin == other
+            case _                          => false
+
         val failure: Optional[Text] =
           if after.content(point) != lines then t"$label: the content is not the lines"
           else if !moved.nil then t"$label: a point outside the scope changed"
           else if unwritten then t"$label: a delta is not written as it is read"
+          else if broken.copy().misplaced != misplaced
+          then t"$label: not every hunk which is out of place is found"
           else if after.checkin(point, lines, scope).folios != after.folios
           then t"$label: checking in the same content changed the store"
           else Unset

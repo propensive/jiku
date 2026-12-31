@@ -285,6 +285,16 @@ case class Dossier
   private def resolve(reference: Content, candidates: List[Placement], issues: List[Issue])
   :   Rendition raises Axis.Error =
 
+    // Where no hunk has a place the content is the reference, which is shared and not copied: a
+    // document has hunks at few of the points of a space.
+    if candidates.nil
+    then Rendition(reference.lines, reference.lines, issues = issues)(reference)
+    else substitute(reference, candidates, issues)
+
+  // The content which hunks with places give, in place of the lines of the reference.
+  private def substitute(reference: Content, candidates: List[Placement], issues: List[Issue])
+  :   Rendition raises Axis.Error =
+
     val (ordered, conflicts) = choose(candidates)
     val placed = scala.collection.mutable.ListBuffer[Placement]()
 
@@ -560,6 +570,20 @@ case class Dossier
   def issues(point: Point): List[Issue] raises Axis.Error =
     rendition(point).let(_.issues).or(baseless(point))
 
+  // The points at which a hunk is stored which has no one place, each after all the points it is
+  // below. Only a point which stores hunks can be one, so the document is derived at those
+  // points, and at what they are derived from, and nowhere else.
+  def misplaced: List[Point] raises Axis.Error =
+    def storing(point: Point): Boolean = folios.at(point) match
+      case Folio.Delta(_, hunks) => !hunks.nil
+      case _                     => false
+
+    space.points.filter(storing(_)).filter: point =>
+      issues(point).exists:
+        case Issue.Orphan(origin, _)    => origin == point
+        case Issue.Ambiguous(origin, _) => origin == point
+        case _                          => false
+
   // Where a source gives documents, hunks which a point has or inherits want attention if the
   // document is absent there: the source no longer has what they were written against. They
   // are the hunks which would have been applied, from the most specific origin.
@@ -718,10 +742,16 @@ case class Dossier
   :   Dossier raises Axis.Error raises Checkin.Error =
 
     if space.source(point) then abort(Checkin.Error(point, Checkin.Reason.Sourced))
-    val every = space.points
-    val below = every.filter: other => other != point && space.below(other, point)
+    val updated = store(point, lines)
 
-    val result = below.fold(store(point, lines)): (dossier, other) =>
+    // If the records are as they were, so is the content of every point, and none need follow.
+    val same = updated.folios == folios
+
+    val below =
+      if same then Nil else space.points.filter: other =>
+        other != point && space.below(other, point)
+
+    val result = below.fold(if same then this else updated): (dossier, other) =>
       val followed = dossier.follow(this, other).carry(this, other)
 
       if scope(other) || followed.content(other) == content(other) then followed
@@ -733,13 +763,7 @@ case class Dossier
       if !scope(other) && result.content(other) != content(other)
       then abort(Checkin.Error(other, Checkin.Reason.Scope))
 
-    every.each: other =>
-      val unplaced = result.rendition(other).let(_.issues).or(Nil).exists:
-        case Issue.Orphan(origin, _)    => origin == other
-        case Issue.Ambiguous(origin, _) => origin == other
-        case _                          => false
-
-      if unplaced then abort(Checkin.Error(other, Checkin.Reason.Unplaced))
+    result.misplaced.head.let: other => abort(Checkin.Error(other, Checkin.Reason.Unplaced))
 
     result
 

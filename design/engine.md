@@ -114,7 +114,11 @@ A check-in has a storing point and a **scope**: the points whose content may cha
    in place of the point's own hunks which it overlaps, and as the most specific it is shown.
 4. **Pin** any point outside the scope whose content changed, by storing its old content there.
 5. Verify that the checked-out point's content is the new content, that nothing outside the
-   scope changed, and that every stored hunk locates exactly once. If not, refuse.
+   scope changed, and that every stored hunk locates exactly once, which is asked only at the
+   points which store hunks. If not, refuse.
+
+If storing the content at step 2 leaves the records as they were, no point's content has
+changed, and step 3 visits none.
 
 | Scope | Stored at | May change |
 |---|---|---|
@@ -256,7 +260,8 @@ them in the store. `Workspace.severally` gives each document to its work in a st
 that document alone, a few documents at a time, each in a task of its own, and what was derived
 of one is given up when its work is done.
 
-- `check` derives every document at every point (`Workspace.survey`).
+- `check` derives each document at every point which stores hunks of it, and at the points it is
+  derived from there (`Workspace.survey`).
 - `export` derives every document at a point, and with `--along` at every value of an axis.
   All that it keeps of a document is the texts it is to write, each different text once; it
   writes nothing until every document has been derived, so an export which is refused has

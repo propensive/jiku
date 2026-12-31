@@ -72,6 +72,7 @@ case class Rendition
 
   // The lines, and the reference's lines, indexed: `shared` is the reference's index where the
   // storage parent's rendition has it already. `candidates` are the hunks which were located,
-  // of which `placements` are those which were applied.
-  lazy val content: Content = Content(lines)
+  // of which `placements` are those which were applied. Where there were none, the lines are the
+  // reference's own, and so is their index.
   lazy val base: Content = shared.or(Content(reference))
+  lazy val content: Content = if candidates.nil then shared.or(Content(lines)) else Content(lines)
